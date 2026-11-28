@@ -1,4 +1,4 @@
-﻿# Scheduler 데이터 구조
+# Scheduler Data Structures
 
 ```python
 from pydantic import BaseModel
@@ -19,9 +19,9 @@ class TriggerResult(BaseModel):
     message: str
 ```
 
-## PipelineProgress (실시간 진행 상태 스냅샷)
+## PipelineProgress (real-time progress snapshot)
 
-`GET /api/scheduler/progress` 응답이자 `PipelineProgressTracker.snapshot()` 반환 구조.
+The response of `GET /api/scheduler/progress` and the structure returned by `PipelineProgressTracker.snapshot()`.
 
 ```python
 class PipelineStageMeta(BaseModel):
@@ -40,23 +40,23 @@ class PipelineProgress(BaseModel):
     status: Literal["idle", "running", "completed", "failed", "skipped"]
     started_at: str | None
     finished_at: str | None
-    elapsed_seconds: float            # 폴링 시점 기준 경과 시간
+    elapsed_seconds: float            # elapsed time as of polling
     date: str | None
     triggered_by: str | None
-    stage: str | None                 # 현재 단계 key
-    stage_index: int                  # 0-based, -1 = 미시작
+    stage: str | None                 # current stage key
+    stage_index: int                  # 0-based, -1 = not started
     stage_label: str | None
-    stage_total: int                  # 전체 단계 수
+    stage_total: int                  # total number of stages
     stages: list[PipelineStageMeta]
-    gurus_done: int                   # 현재 종목의 13인 요약 완료 수
-    gurus_total: int                  # 보통 13
-    total_tickers: int                # 분모 (예: 21)
-    completed_tickers: int            # 분자 (예: 3)
+    gurus_done: int                   # number of the 13 summaries completed for the current stock
+    gurus_total: int                  # usually 13
+    total_tickers: int                # denominator (e.g. 21)
+    completed_tickers: int            # numerator (e.g. 3)
     failed_tickers: int
     current_ticker: str | None
     current_ticker_index: int
     tickers: list[PipelineTickerProgress]
-    events: list[dict]                # {time, message} 최근 진행 로그
+    events: list[dict]                # {time, message} recent progress log
     error: str | None
-    summary: dict | None              # 종료 시 결과 요약
+    summary: dict | None              # result summary when finished
 ```

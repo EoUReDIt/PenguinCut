@@ -1,173 +1,175 @@
 ---
 name: toss-design
-description: 토스(Toss) 스타일 프론트엔드 디자인 가이드 + Impeccable 시각적 완성도 규칙 — 비주얼 토큰(컬러·타이포·그림자·radius), AI-Slop(보라색 그라디언트·카드 중첩·CLS) 방지, 컴포넌트 6대 상태 완전성, UX 라이팅(해요체·긍정형 문구), 10가지 UX 법칙 체크리스트, 컴포넌트 패턴(바텀시트·하단 CTA·토스트·스켈레톤·빈 상태), 다크패턴 금지 목록. 한국어 서비스의 UI를 만들거나 다듬을 때는 반드시 이 스킬을 사용하세요 — 버튼/폼/모달/리스트/로딩/에러/빈 상태 등 화면 요소를 작성·수정·리뷰할 때, UI 문구(마이크로카피, 에러 메시지, 버튼 라벨)를 쓸 때, 사용자가 "토스처럼", "깔끔하게", "UX 개선", "디자인 다듬어줘", "디자인 리뷰"라고 할 때 적용합니다.
+description: Toss-style frontend design guide + Impeccable visual polish rules — visual tokens (color, typography, shadow, radius), avoiding AI slop (purple gradients, nested cards, CLS), completeness of the six component states, UX writing (polite "haeyo-che" and positive phrasing), a 10-law UX checklist, component patterns (bottom sheet, bottom CTA, toast, skeleton, empty state), and a list of banned dark patterns. Always use this skill when building or polishing the UI of a Korean-language service — when writing, changing, or reviewing screen elements such as buttons, forms, modals, lists, loading, error, or empty states; when writing UI copy (microcopy, error messages, button labels); and when the user says "토스처럼" (like Toss), "깔끔하게" (clean it up), "UX 개선" (improve the UX), "디자인 다듬어줘" (polish the design), or "디자인 리뷰" (design review).
 ---
 
-# 토스 디자인 (Toss Design)
+# Toss Design
 
-토스 스타일의 프론트엔드를 만들기 위한 가이드. 핵심 철학은 세 가지다.
+A guide for building Toss-style frontends. There are three core philosophies.
 
-1. **단순** — 한 화면에는 하나의 목적만 (1 thing / 1 page). 복잡성은 사용자가 아니라 시스템이 흡수한다.
-2. **명료** — 다음에 무슨 일이 일어날지 항상 예측 가능하게. 버튼 라벨, 문구, 시각 계층이 전부 이 목적에 복무한다.
-3. **따뜻함** — 에러·빈 화면·기다림 같은 최악의 순간이 가장 기억에 남는다(피크엔드). 그 순간을 친절하게 설계한다.
+1. **Simple** — one purpose per screen (1 thing / 1 page). The system absorbs complexity, not the user.
+2. **Clear** — always make what happens next predictable. Button labels, copy, and visual hierarchy all serve this goal.
+3. **Warm** — the worst moments, like errors, empty screens, and waiting, are the most memorable (peak-end). Design those moments kindly.
 
-UI 코드를 쓰기 전에 이 문서의 토큰과 패턴을 기본값으로 삼고, 문구를 쓸 때는 UX 라이팅 규칙을 통과시키고, 리뷰할 때는 체크리스트로 검사한다.
+Before writing UI code, use this document's tokens and patterns as defaults; run all copy through the UX writing rules; and use the checklists when reviewing.
 
-## 비주얼 시스템
+> The product UI is Korean, so the copy examples below are in Korean, with English translations in parentheses. Keep writing user-facing copy in Korean.
 
-색·그림자·radius를 임의로 정하지 말고 아래 토큰을 기본값으로 사용한다.
+## Visual system
 
-### 컬러
+Don't pick colors, shadows, or radii arbitrarily; use the tokens below as defaults.
 
-| 역할 | 값 | 용도 |
+### Color
+
+| Role | Value | Use |
 |---|---|---|
-| 배경 | `#f7f9fc` (라이트) | 페이지 배경 |
-| 서피스 | `#ffffff` | 카드, 시트, 모달 |
-| 텍스트 primary | `#191f28` | 제목, 본문 |
-| 텍스트 secondary | `#4e5968` | 보조 설명 |
-| 텍스트 tertiary | `#8b95a1` | 캡션, 비활성 |
-| 구분선 | `#e5e8eb` | border, divider |
-| **포인트(primary)** | `#3182f6` | CTA, 링크, 선택 상태 — **화면당 포인트 컬러는 이것 하나** |
-| 경고/상승 | `#f04452` | 에러, 삭제, (금융) 상승 |
-| 성공/하락 | `#03b26c` | 성공, (금융) 하락 |
-| 주의 | `#ff9500` | 대기, 보류 상태 |
+| Background | `#f7f9fc` (light) | Page background |
+| Surface | `#ffffff` | Cards, sheets, modals |
+| Text primary | `#191f28` | Titles, body |
+| Text secondary | `#4e5968` | Supporting descriptions |
+| Text tertiary | `#8b95a1` | Captions, disabled |
+| Divider | `#e5e8eb` | Borders, dividers |
+| **Accent (primary)** | `#3182f6` | CTAs, links, selected state — **this is the only accent color per screen** |
+| Warning/up | `#f04452` | Errors, delete, (finance) price up |
+| Success/down | `#03b26c` | Success, (finance) price down |
+| Caution | `#ff9500` | Pending, on-hold states |
 
-- 강조가 필요하면 색을 늘리지 말고 **굵기·크기·여백**으로 해결한다. 한 화면에 강조 색상 3가지 이상이면 잘못 가고 있는 것이다(폰 레스토프).
-- 다크 모드를 지원한다면 색을 하드코딩하지 말고 토큰(CSS 변수 등)으로 감싸고, 그래픽은 양쪽 모드에서 잘 보이는 **중간 명도**로 만든다.
+- When you need emphasis, don't add colors — solve it with **weight, size, and spacing**. Three or more accent colors on one screen means you're going the wrong way (Von Restorff).
+- If you support dark mode, don't hard-code colors; wrap them in tokens (CSS variables, etc.), and make graphics a **mid-tone** that reads well in both modes.
 
-### 형태·그림자·타이포
+### Shape · shadow · typography
 
 ```css
-/* 카드 */
-border-radius: 16px~24px;           /* 작은 요소 8~12, 카드 16~24 */
-box-shadow: 0 2px 8px rgba(0,0,0,0.06);  /* opacity 0.05~0.08, 항상 미묘하게 */
+/* Card */
+border-radius: 16px~24px;           /* small elements 8–12, cards 16–24 */
+box-shadow: 0 2px 8px rgba(0,0,0,0.06);  /* opacity 0.05–0.08, always subtle */
 
-/* 타이포 계층 — 크기보다 웨이트로 계층을 만든다 */
-제목: 20~24px bold  ·  본문: 15~17px regular  ·  캡션: 12~13px  (line-height ≈ 1.4~1.5)
+/* Type hierarchy — build hierarchy with weight more than size */
+Title: 20–24px bold  ·  Body: 15–17px regular  ·  Caption: 12–13px  (line-height ≈ 1.4–1.5)
 ```
 
-- 숫자는 항상 **청킹**: `₩74,330` (O) / `74330` (X), `82%` (O) / `0.82` (X)
-- 폰트 크기를 px로 고정하지 말고 사용자의 접근성 설정(Larger Text)이 반영될 수 있게 상대 단위나 스케일 함수를 고려한다.
+- Always **chunk** numbers: `₩74,330` (O) / `74330` (X), `82%` (O) / `0.82` (X)
+- Don't fix font sizes in px; consider relative units or a scale function so the user's accessibility setting (Larger Text) is respected.
 
-### 시각적 결함 & AI-Slop 방지 (Impeccable Rules)
+### Avoiding visual defects & AI slop (Impeccable Rules)
 
-LLM이 관성적으로 생성하는 조잡한 프론트엔드 패턴(AI-Slop)을 엄격히 배제한다.
+Strictly exclude the sloppy frontend patterns LLMs produce out of habit (AI slop).
 
-| 금지 패턴 (X) | 권장 패턴 (O) | 근거 / 이유 |
+| Banned pattern (X) | Recommended pattern (O) | Rationale |
 |---|---|---|
-| **보라·인디고 그라디언트 남발** | 단일 토스 블루(`#3182f6`) + 담백한 모노톤 배경 | 진부한 AI 생성물 인상 탈피, 시선 분산 방지 |
-| **카드 속 카드 (Nested Cards)** | 단일 카드 내 여백과 Divider로 정보 구획 | 과도한 테두리 중첩으로 인한 시각적 피로감 제거 |
-| **과도한 Drop Shadow (블러 15px+)** | 미세한 단일 그림자 (`rgba(0,0,0,0.06)`) | 평면성과 공간감의 자연스러운 균형 유지 |
-| **스켈레톤과 실제 콘텐츠 치수 불일치** | 최종 렌더링 높이/너비와 1:1 일치하는 스켈레톤 | 렌더링 시 레이아웃 시프트(CLS) 원천 차단 |
-| **명도 대비 부족 (회색 텍스트 오남용)** | WCAG AA 준수 (본문 4.5:1 이상 대비 유지) | 야외 시인성 및 저시력 사용자 접근성 보장 |
+| **Overused purple/indigo gradients** | A single Toss blue (`#3182f6`) + a plain monotone background | Escapes the cliché AI-generated look and avoids scattering attention |
+| **Cards inside cards (nested cards)** | Divide information within a single card using spacing and dividers | Removes visual fatigue from excessive nested borders |
+| **Heavy drop shadows (blur 15px+)** | A single subtle shadow (`rgba(0,0,0,0.06)`) | Keeps a natural balance between flatness and depth |
+| **Skeleton dimensions that don't match the real content** | Skeletons that match the final rendered height/width 1:1 | Eliminates layout shift (CLS) on render |
+| **Insufficient contrast (overused gray text)** | Meet WCAG AA (keep body text contrast at 4.5:1 or higher) | Ensures outdoor legibility and accessibility for low-vision users |
 
-### 컴포넌트 6대 상태 완전성 (State Completeness)
+### Completeness of the six component states (State Completeness)
 
-인터랙티브 요소(버튼, 인풋, 카드 등)는 아래 6개 상태가 시각적으로 누락 없이 정의되어야 한다.
+Interactive elements (buttons, inputs, cards, etc.) must visually define all six states below with none missing.
 
-1. **기본 (Default):** 평온하고 안정된 시각적 무게감
-2. **호버 (Hover - 웹):** 가벼운 명도 변화 (5~10% 밝아지거나 어두워짐)
-3. **활성 (Active/Pressed):** `scale(0.98)` 또는 살짝 눌리는 물리적 피드백
-4. **포커스 (Focus-visible):** 키보드 탐색 시 명확한 2px 포커스 링
-5. **비활성 (Disabled):** 투명도 40% + `cursor: not-allowed` (단, 클릭 불가 사유 툴팁/안내 고려)
-6. **로딩 (Loading):** 스피너 단독 노출 대신 텍스트/크기 유지 상태에서 인라인 인디케이터 전환 (버튼 레이아웃 붕괴 방지)
+1. **Default:** calm, stable visual weight
+2. **Hover (web):** a light brightness change (5–10% lighter or darker)
+3. **Active/Pressed:** `scale(0.98)` or a slight physical press feedback
+4. **Focus-visible:** a clear 2px focus ring during keyboard navigation
+5. **Disabled:** 40% opacity + `cursor: not-allowed` (consider a tooltip/hint explaining why it can't be clicked)
+6. **Loading:** instead of showing a spinner alone, switch to an inline indicator while keeping the text/size (prevents the button layout from collapsing)
 
-## UX 라이팅 — 5가지 규칙
+## UX writing — 5 rules
 
-사용자에게 노출되는 **모든** 문구(버튼, 에러, 빈 상태, 토스트, placeholder)에 적용한다. 상세 규칙과 변환 예시는 [references/ux-writing.md](references/ux-writing.md).
+Apply to **all** user-facing copy (buttons, errors, empty states, toasts, placeholders). Detailed rules and conversion examples are in [references/ux-writing.md](references/ux-writing.md).
 
-| # | 규칙 | X | O |
+| # | Rule | X | O |
 |---|---|---|---|
-| 1 | **해요체** — 상황 불문 | 삭제되었습니다 | 삭제했어요 |
-| 2 | **능동형** — '~었/되' 빼기 | 전송이 완료됐어요 | 전송했어요 |
-| 3 | **긍정형** — 안 되는 것 대신 하는 법 | 잔액이 부족해 송금할 수 없어요 | 10,000원을 채우면 보낼 수 있어요 |
-| 4 | **캐주얼한 경어** — 과공 금지 | 확인하시겠어요? | 확인할까요? |
-| 5 | **명사+명사 금지** — 동사로 풀기 | 계좌 개설 완료 | 계좌를 만들었어요 |
+| 1 | **Haeyo-che** — in every situation | 삭제되었습니다 (formal "It has been deleted") | 삭제했어요 (friendly "Deleted it") |
+| 2 | **Active voice** — drop passive '~었/되' forms | 전송이 완료됐어요 ("Sending has been completed") | 전송했어요 ("Sent it") |
+| 3 | **Positive** — say how to do it, not what can't be done | 잔액이 부족해 송금할 수 없어요 ("Can't send: insufficient balance") | 10,000원을 채우면 보낼 수 있어요 ("Top up ₩10,000 and you can send it") |
+| 4 | **Casual honorifics** — no over-politeness | 확인하시겠어요? (overly deferential "Would you like to confirm?") | 확인할까요? ("Shall we confirm?") |
+| 5 | **No noun+noun** — unpack into verbs | 계좌 개설 완료 ("Account opening complete") | 계좌를 만들었어요 ("Your account is ready") |
 
-- 다이얼로그의 왼쪽(보조) 버튼은 항상 **"닫기"** — "취소"를 쓰지 않는다.
-- CTA 라벨은 누르면 무슨 일이 생기는지 그대로 쓴다: "확인"보다 **"삭제하기", "보내기", "가입하기"**.
+- The left (secondary) button in a dialog is always **"닫기" (Close)** — never "취소" (Cancel).
+- CTA labels say exactly what happens when pressed: rather than "확인" (OK), use **"삭제하기" (Delete), "보내기" (Send), "가입하기" (Sign up)**.
 
-## 필수 인터랙션 패턴
+## Required interaction patterns
 
-### 로딩 — 스켈레톤, 스피너 단독 금지 (도허티 임계: 0.4초 내 피드백)
+### Loading — skeletons; no spinner on its own (Doherty threshold: feedback within 0.4 s)
 
 ```jsx
-// ❌ 빈 화면 + 스피너만
+// ❌ Empty screen + only a spinner
 {loading && <Spinner />}
 
-// ✅ 스켈레톤으로 레이아웃 자리를 잡는다
+// ✅ Reserve the layout with skeletons
 {loading
   ? [1, 2, 3].map((i) => <SkeletonRow key={i} />)
   : items.map((item) => <ItemRow key={item.id} item={item} />)}
 ```
 
-- 버튼은 클릭 즉시 인라인 로딩 상태로 전환한다 (`loading` prop).
-- 오래 걸리는 작업(업로드, 생성)은 단계별 **진행률**을 보여준다.
+- Buttons switch to an inline loading state immediately on click (`loading` prop).
+- Long-running tasks (uploads, generation) show step-by-step **progress**.
 
-### 빈 상태 — 차갑게 두지 않는다 (피크엔드)
+### Empty state — never leave it cold (peak-end)
 
 ```jsx
-// ❌ <Text>데이터가 없습니다</Text>
+// ❌ <Text>데이터가 없습니다</Text>   ("There is no data")
 
-// ✅ 아이콘 + 해요체 안내 + 다음 행동
+// ✅ Icon + haeyo-che guidance + next action
 <EmptyState
   icon="📭"
-  title="아직 주문한 내역이 없어요"
-  description="첫 주문을 하면 여기에 나타나요"
+  title="아직 주문한 내역이 없어요"        // "You haven't ordered anything yet"
+  description="첫 주문을 하면 여기에 나타나요"  // "Your first order will show up here"
 />
 ```
 
-### 에러 — 시스템 탓 말고 다음 행동을 안내
+### Errors — don't blame the system; guide the next action
 
-`"에러 발생"` (X) → `"잠시 연결이 어려워요. 조금 뒤에 다시 시도해 주세요."` (O). 성공 순간(완료, 저장)에도 짧은 긍정 피드백(토스트, 체크 애니메이션)을 준다.
+`"에러 발생"` ("Error occurred") (X) → `"잠시 연결이 어려워요. 조금 뒤에 다시 시도해 주세요."` ("We're having trouble connecting. Please try again in a moment.") (O). Give short positive feedback (toast, check animation) at moments of success (done, saved) too.
 
-### 선택 입력 — 칩/드롭다운 혼용 대신 바텀시트
+### Choice inputs — a bottom sheet instead of mixing chips/dropdowns
 
-반복적으로 고르는 항목은 **읽기 전용 선택 박스 → 탭하면 바텀시트 → 단일 선택 리스트(현재 값 체크 표시) → 선택 즉시 닫힘** 패턴으로 통일한다. 같은 유형의 선택 항목은 같은 높이/패딩/chevron 아이콘을 재사용한다.
+Unify repeatedly chosen items into the pattern **read-only select box → tap to open a bottom sheet → single-select list (check mark on the current value) → closes immediately on selection**. Choice items of the same type reuse the same height/padding/chevron icon.
 
-### 주요 액션 — 하단 고정 CTA
+### Primary action — fixed bottom CTA
 
-화면의 핵심 액션은 하단 고정 CTA 버튼 하나로. 세이프에어리어 패딩 포함, 키보드가 올라오면 키보드 위에 붙인다. 터치 타깃은 **최소 44px**(권장 48~56px), 인접 버튼 간격 8px 이상(피츠).
+The screen's key action is a single CTA button fixed at the bottom. Include safe-area padding, and when the keyboard comes up, attach it above the keyboard. Touch targets are **at least 44px** (48–56px recommended), with 8px or more between adjacent buttons (Fitts).
 
-컴포넌트별 구현 스펙(버튼·바텀시트·다이얼로그·토스트·리스트·입력 필드 등)은 [references/component-patterns.md](references/component-patterns.md)를 읽는다.
+For per-component implementation specs (button, bottom sheet, dialog, toast, list, input field, etc.), read [references/component-patterns.md](references/component-patterns.md).
 
-## 다크패턴 금지 — 5가지
+## Banned dark patterns — 5
 
-이 패턴이 보이면 코드 리뷰에서 반드시 지적한다.
+Always flag these in code review.
 
-1. **진입 직후 바텀시트/팝업** — 광고·알림 동의 등 초기 인터럽트 금지
-2. **뒤로 가기를 막는 인터럽트** — 이탈 방지용 시트/모달 금지
-3. **거절할 수 없는 구조** — 모든 유도에는 "나가기/다음에" 선택지 제공
-4. **예상 못한 광고 돌출** — 사용 흐름 중간의 전면 광고 금지
-5. **불명확한 CTA** — 누르면 무슨 일이 생기는지 라벨만 봐도 알 수 있어야 함
+1. **Bottom sheet/popup right after entry** — no initial interruptions such as ads or notification consent
+2. **Interruptions that block going back** — no sheets/modals to prevent leaving
+3. **No way to say no** — every prompt offers a "나가기/다음에" (Leave / Later) option
+4. **Unexpected ads** — no full-screen ads in the middle of a flow
+5. **Unclear CTAs** — the label alone must tell you what happens when you press it
 
-부정적 감정 표현(애원·호소·불쾌감)을 담은 그래픽/문구도 다크패턴이다. 오류가 아닌데 느낌표, 기다릴 필요 없는데 로딩 아이콘처럼 **상황과 어긋난 시각 신호**도 금지.
+Graphics or copy expressing negative emotions (begging, pleading, displeasure) are also dark patterns. Also banned are **visual signals that don't match the situation**, such as an exclamation mark when there's no error or a loading icon when there's no need to wait.
 
-## 10가지 UX 법칙 — 빠른 체크리스트
+## 10 UX laws — quick checklist
 
-UI를 작성한 뒤(또는 리뷰할 때) 아래 표로 검사한다. 각 법칙의 상세 설명과 항목별 체크리스트는 [references/ux-laws.md](references/ux-laws.md).
+After writing UI (or when reviewing), check against the table below. Detailed explanations and per-item checklists for each law are in [references/ux-laws.md](references/ux-laws.md).
 
-| # | 법칙 | 핵심 규칙 | 코드 기준 |
+| # | Law | Core rule | Code criterion |
 |---|---|---|---|
-| 1 | 제이콥 | 익숙한 패턴 유지 | 동종 서비스의 표준 화면 구조 |
-| 2 | **피츠** | 터치 타깃 ≥ 44px | `paddingVertical ≥ 11` + 간격 8px |
-| 3 | **힉** | 선택지 ≤ 7개 | 넘으면 그룹핑/단계 분리 |
-| 4 | 밀러 | 청킹으로 정보 묶기 | `₩74,330`, `82%`, 섹션당 5~9개 |
-| 5 | 포스텔 | 1 thing / 1 page | 화면당 입력 필드 최소화 + 합리적 기본값 |
-| 6 | **피크엔드** | 빈 상태·에러도 따뜻하게 | 이모지 + 해요체 안내 |
-| 7 | 테슬러 | 복잡성은 시스템이 흡수 | 기본값 추천, 자동 계산 |
-| 8 | 심미적 사용성 | 일관된 토큰 | 이 문서의 컬러·그림자·radius |
-| 9 | 폰 레스토프 | 중요한 것 하나만 강조 | 화면당 fill CTA 1개 |
-| 10 | **도허티** | 0.4초 내 피드백 | 스켈레톤, 인라인 로딩 |
+| 1 | Jakob | Keep familiar patterns | Standard screen structure of similar services |
+| 2 | **Fitts** | Touch targets ≥ 44px | `paddingVertical ≥ 11` + 8px spacing |
+| 3 | **Hick** | ≤ 7 choices | Group or split into steps when exceeded |
+| 4 | Miller | Group information by chunking | `₩74,330`, `82%`, 5–9 items per section |
+| 5 | Postel | 1 thing / 1 page | Minimize input fields per screen + sensible defaults |
+| 6 | **Peak-end** | Make empty states and errors warm too | Emoji + haeyo-che guidance |
+| 7 | Tesler | The system absorbs complexity | Recommended defaults, automatic calculation |
+| 8 | Aesthetic-usability | Consistent tokens | This document's colors, shadows, radii |
+| 9 | Von Restorff | Emphasize only one important thing | One filled CTA per screen |
+| 10 | **Doherty** | Feedback within 0.4 s | Skeletons, inline loading |
 
-(**굵은 항목**이 실무에서 가장 자주 위반된다.)
+(The **bold items** are violated most often in practice.)
 
-## 레퍼런스 안내
+## References
 
-| 상황 | 읽을 파일 |
+| Situation | File to read |
 |---|---|
-| 문구를 쓰거나 다듬을 때 | [references/ux-writing.md](references/ux-writing.md) |
-| 화면 설계·코드 리뷰에서 근거가 필요할 때 | [references/ux-laws.md](references/ux-laws.md) |
-| 버튼·시트·토스트 등 컴포넌트를 구현할 때 | [references/component-patterns.md](references/component-patterns.md) |
+| Writing or polishing copy | [references/ux-writing.md](references/ux-writing.md) |
+| Needing rationale for screen design or code review | [references/ux-laws.md](references/ux-laws.md) |
+| Implementing components such as buttons, sheets, toasts | [references/component-patterns.md](references/component-patterns.md) |
 
-> 참고: 실제 토스 파트너 환경(앱인토스)에서 작업 중이라면 직접 구현 대신 `@toss/tds-mobile` 패키지 사용을 우선 검토한다. 이 스킬의 패턴은 그 시스템의 동작을 일반 프론트엔드에서 재현하기 위한 것이다.
+> Note: if you're working in the actual Toss partner environment (Apps in Toss), consider using the `@toss/tds-mobile` package before implementing things yourself. The patterns in this skill are for reproducing that system's behavior in a general frontend.

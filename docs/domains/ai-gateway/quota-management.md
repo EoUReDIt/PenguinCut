@@ -1,38 +1,38 @@
-﻿# AI-Gateway 일일 소진 키 관리 (Supabase)
+﻿# AI-Gateway Daily Key Exhaustion Management (Supabase)
 
-> RPM/TPM 등 일시적 에러는 인메모리 cooldownMap으로 충분하지만,
-> **일일 할당량(RPD) 소진**은 소진 시점부터 24시간(또는 제공사가 알려준 리셋 시각)까지 유효하므로 Supabase에 기록합니다.
+> Transient errors such as RPM/TPM are handled well enough by the in-memory cooldownMap, but
+> **daily quota (RPD) exhaustion** stays in effect for 24 hours from the moment of exhaustion (or until the reset time reported by the provider), so it is recorded in Supabase.
 
 ---
 
-## Supabase 테이블 스키마
+## Supabase table schema
 
 ```sql
 CREATE TABLE gateway_quota_exhausted (
   id          UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   provider    TEXT NOT NULL,           -- 'gemini', 'cline', 'kilo', 'openrouter'
-  model       TEXT NOT NULL,           -- 모델 ID
-  api_key_hash TEXT NOT NULL,          -- API 키 끝 8자 (보안상 전체 저장 금지)
+  model       TEXT NOT NULL,           -- model ID
+  api_key_hash TEXT NOT NULL,          -- last 8 characters of the API key (never store the full key)
   exhausted_at TIMESTAMPTZ DEFAULT NOW(),
-  reset_at    TIMESTAMPTZ NOT NULL,    -- 초기화 예정 시각 (제공사 리셋 시각 또는 exhausted_at + 24시간)
+  reset_at    TIMESTAMPTZ NOT NULL,    -- scheduled reset time (provider reset time or exhausted_at + 24 hours)
   UNIQUE(provider, model, api_key_hash)
 );
 
--- 초기화된 항목 자동 제거 (선택적: 매일 새벽 배치로 실행)
+-- Automatically remove entries that have reset (optional: run as an early-morning daily batch)
 DELETE FROM gateway_quota_exhausted WHERE reset_at < NOW();
 ```
 
 ---
 
-## reset_at 계산 (소진 시점 + 24시간 기준)
+## Computing reset_at (exhaustion time + 24 hours)
 
-자정(UTC 00:00 = KST 09:00)에 일괄 리셋하지 않는다. 실제 소진이 발생한 시점을 기준으로 24시간 뒤에 해제된다.
+Keys are not reset in bulk at midnight (UTC 00:00 = KST 09:00). They are released 24 hours after the moment the exhaustion actually happened.
 
-1. 제공사 응답에 리셋 시각이 있으면 그 값을 우선 사용한다.
-   - `x-ratelimit-reset`, `x-ratelimit-reset-at`, `retry-after` 헤더 (유닉스 초 / ISO / HTTP date)
-   - 에러 메시지의 ISO 8601 시각, `try again in 3h 12m`, `retry after 90 seconds`, `1시간 30분 후 사용 가능` 등
-2. 시각을 알 수 없으면 `exhausted_at + 24시간`을 기록한다.
-3. 과거 시각이거나 48시간을 초과하는 값은 신뢰하지 않고 폴백한다.
+1. If the provider response includes a reset time, use it first.
+   - `x-ratelimit-reset`, `x-ratelimit-reset-at`, `retry-after` headers (Unix seconds / ISO / HTTP date)
+   - An ISO 8601 time in the error message, `try again in 3h 12m`, `retry after 90 seconds`, `1시간 30분 후 사용 가능` ("available in 1 hour 30 minutes"), etc.
+2. If the time cannot be determined, record `exhausted_at + 24 hours`.
+3. Values in the past or more than 48 hours away are not trusted; fall back instead.
 
 ```typescript
 // src/domain/key-rotator/ResetAtParser.ts
@@ -42,9 +42,9 @@ const resetAtMs =
 
 ---
 
-## 구현 흐름
+## Implementation flow
 
-### 1. RPD 소진 감지 시 기록
+### 1. Record when RPD exhaustion is detected
 
 ```typescript
 async function markKeyExhausted(
@@ -53,7 +53,7 @@ async function markKeyExhausted(
   apiKey: string
 ): Promise<void> {
   const hash = apiKey.slice(-8)
-  const resetAt = resolveResetAt(resetHint) // 제공사 힌트 우선, 없으면 소진 + 24시간
+  const resetAt = resolveResetAt(resetHint) // provider hint first; otherwise exhaustion + 24 hours
 
   await supabase.from('gateway_quota_exhausted').upsert({
     provider,
@@ -67,7 +67,7 @@ async function markKeyExhausted(
 }
 ```
 
-### 2. 요청 시작 시 소진 여부 확인
+### 2. Check for exhaustion when a request starts
 
 ```typescript
 async function isKeyExhausted(
@@ -84,18 +84,18 @@ async function isKeyExhausted(
     .eq('provider', provider)
     .eq('model', model)
     .eq('api_key_hash', hash)
-    .gt('reset_at', now)   // 아직 리셋 시각 미도래
+    .gt('reset_at', now)   // reset time not reached yet
     .single()
 
   return !!data
 }
 ```
 
-### 3. 만료된 기록 정리 (Supabase Edge Function 또는 배치)
+### 3. Clean up expired records (Supabase Edge Function or batch)
 
 ```typescript
 // Supabase Edge Function: /functions/cleanup-gateway-quota
-// 각 키의 reset_at이 지난 뒤 실행 (예: 매시간)
+// Runs after each key's reset_at has passed (e.g. hourly)
 const { error } = await supabase
   .from('gateway_quota_exhausted')
   .delete()
@@ -104,13 +104,13 @@ const { error } = await supabase
 
 ---
 
-## 성능 최적화: 인메모리 캐시 + Supabase 이중 구조
+## Performance: in-memory cache + Supabase two-tier design
 
-Supabase 조회는 매 요청마다 하면 비용/지연이 발생합니다.
-앱 시작 시 소진 목록을 로드하고, 인메모리에서 1차 확인합니다.
+Querying Supabase on every request adds cost and latency.
+Load the exhausted list at app startup and check in memory first.
 
 ```typescript
-// 시작 시 한 번 로드
+// Load once at startup
 const exhaustedSet = new Set<string>()  // "{provider}:{model}:{key_hash}"
 
 async function loadExhaustedKeys() {
@@ -126,14 +126,14 @@ async function loadExhaustedKeys() {
   }
 }
 
-// 소진 감지 시
+// When exhaustion is detected
 function markExhaustedLocal(provider: string, model: string, apiKey: string) {
   exhaustedSet.add(`${provider}:${model}:${apiKey.slice(-8)}`)
-  // 비동기로 Supabase에도 기록 (응답 지연 없음)
+  // Also record in Supabase asynchronously (no response delay)
   markKeyExhausted(provider, model, apiKey).catch(console.error)
 }
 
-// 확인 (0ms, Supabase 조회 없음)
+// Check (0ms, no Supabase query)
 function isExhaustedLocal(provider: string, model: string, apiKey: string): boolean {
   return exhaustedSet.has(`${provider}:${model}:${apiKey.slice(-8)}`)
 }
@@ -141,11 +141,11 @@ function isExhaustedLocal(provider: string, model: string, apiKey: string): bool
 
 ---
 
-## 환경변수 설정
+## Environment variables
 
 ```
 SUPABASE_URL=https://xxx.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=...   # 서비스 롤 키 (RLS 우회 필요)
+SUPABASE_SERVICE_ROLE_KEY=...   # service role key (needed to bypass RLS)
 ```
 
-> RLS(Row Level Security): `gateway_quota_exhausted` 테이블은 서비스 롤에서만 읽기/쓰기 허용
+> RLS (Row Level Security): the `gateway_quota_exhausted` table allows reads/writes only from the service role

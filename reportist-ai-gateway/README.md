@@ -1,65 +1,65 @@
 # Reportist AI-Gateway
 
-OpenRouter 기반 고성능 무료 LLM 통합 게이트웨이입니다.
-여러 개의 OpenRouter API 키를 하나의 OpenAI 호환 엔드포인트(`/v1/chat/completions`)로 서비스하며, 동시 요청(동접)에 대해 **유휴 키 우선(Idle-First) 및 실시간 인플라이트(In-Flight) 추적**을 통해 키 간 충돌 없이 효율적인 병렬 처리를 보장합니다.
+A high-performance, free, unified LLM gateway built on OpenRouter.
+It serves multiple OpenRouter API keys through a single OpenAI-compatible endpoint (`/v1/chat/completions`), and for concurrent requests guarantees efficient parallel processing without key collisions through **idle-first allocation and real-time in-flight tracking**.
 
-## 주요 특징
+## Key features
 
-- **단일 주력 제공사 (OpenRouter Primary)**: 빈번한 쿨다운과 지연을 유발하는 불안정한 무료 제공사 체인을 제거하고 신뢰성 높은 OpenRouter 무료 모델(`openrouter/free`)로 즉각적인 응답 제공
-- **지능형 동시성 스케줄링**:
-  - 각 키별 현재 처리 중인 활성 요청 수(`activeRequests`) 실시간 추적
-  - 1번키 사용 중이면 2번키, 2번키 사용 중이면 3번키로 자동 배정 (등록 순서 기반 결정론적 라우팅)
-  - 요청 완료 즉시 키 반환(`acquireKey` / `releaseKey`)
-  - 5개~10개 이상의 다중 키 풀 확장 지원
-- **422 Unprocessable Entity 에러 원천 차단**:
-  - OpenRouter 내부 서브 모델 응답의 불완전한 필드(`finish_reason: null`, `usage` 누락 등)를 OpenAI 표준 규격으로 안전하게 정규화
-  - Elysia 응답 검증 스키마를 유연하게 완화하여 유효한 응답 거부 방지
-- **초고속 무대기 페일오버**: 429(Rate Limit) 감지 시 해당 키 60초 쿨다운 등록 후 즉시 다음 유휴 키로 투명하게 전환
-- **일일 소진(RPD) 인메모리 추적**: RPD 소진 키는 소진 시점 + 24시간(또는 제공사 리셋 시각)까지 차단
-- **모델 미지정 요청 자동 선택**: `model` 없이 요청해도 입력 모달리티와 데이터 정책(미학습 우선)을 기준으로 최적 무료 모델 자동 선택
-- **모델 지정 요청도 폴백**: 명시한 모델의 모든 키가 실패하면 자동 후보 모델로 이어서 재시도
-- **외부 DB 의존 없음**: 쿨다운/소진/에러 로그는 모두 인메모리·콘솔로 처리
+- **Single primary provider (OpenRouter Primary)**: removes the unstable chain of free providers that caused frequent cooldowns and latency, and responds immediately with the reliable OpenRouter free model (`openrouter/free`)
+- **Intelligent concurrency scheduling**:
+  - Tracks the number of active in-progress requests (`activeRequests`) per key in real time
+  - If key 1 is busy, key 2 is assigned; if key 2 is busy, key 3 (deterministic routing by registration order)
+  - Keys are released as soon as a request completes (`acquireKey` / `releaseKey`)
+  - Supports pools of 5 to 10+ keys
+- **Eliminates 422 Unprocessable Entity errors**:
+  - Safely normalizes incomplete fields in OpenRouter sub-model responses (`finish_reason: null`, missing `usage`, etc.) to the standard OpenAI format
+  - Relaxes the Elysia response validation schema so valid responses are not rejected
+- **Ultra-fast zero-wait failover**: on a 429 (rate limit), registers a 60-second cooldown for that key and transparently switches to the next idle key immediately
+- **In-memory daily exhaustion (RPD) tracking**: keys that hit RPD are blocked until exhaustion time + 24 hours (or the provider's reset time)
+- **Automatic model selection when no model is given**: even without `model`, the best free model is selected based on input modality and data policy (no-training first)
+- **Fallback for requests with an explicit model too**: if every key fails for the requested model, it continues retrying with automatic candidate models
+- **No external DB dependency**: cooldown/exhaustion/error logs are all handled in memory and on the console
 
-## 기술 스택
+## Tech stack
 
 - **Runtime**: Bun
 - **Framework**: Elysia.js
-- **State**: In-memory (쿨다운/일일 소진)
+- **State**: In-memory (cooldowns / daily exhaustion)
 - **Deployment**: Vercel Serverless Function
 
-## 환경 변수 설정 (`.env.local`)
+## Environment variables (`.env.local`)
 
 ```env
-# AI Gateway Secret (인증 헤더: Authorization: Bearer {GATEWAY_SECRET})
+# AI Gateway Secret (auth header: Authorization: Bearer {GATEWAY_SECRET})
 GATEWAY_SECRET=your-gateway-secret
 
-# OpenRouter 다중 API 키 (콤마 구분으로 5개~10개 이상 등록)
+# Multiple OpenRouter API keys (comma-separated, register 5 to 10+)
 OPENROUTER_API_KEY=sk-or-v1-key1,sk-or-v1-key2,sk-or-v1-key3,sk-or-v1-key4,sk-or-v1-key5
 ```
 
-## 실행 및 테스트
+## Run and test
 
 ```bash
-# 개발 서버 실행
+# Start the dev server
 bun run dev
 
-# 빌드
+# Build
 bun run build
 
-# 단위 및 통합 테스트 실행 (KeyRotator 동시성 테스트 포함)
+# Run unit and integration tests (including KeyRotator concurrency tests)
 bun test
 
-# 타입 검사
+# Type check
 bun run typecheck
 ```
 
-## API 엔드포인트
+## API endpoints
 
-- `POST /v1/chat/completions`: OpenAI 규격 챗 완성 엔드포인트
-- `GET /health`: 헬스체크
-- `GET /v1/models/status`: 실시간 모델 정책/모달리티/성능 집계(JSON, `?scope=all`로 speech/audio/video 포함 전체 출력)
-- `GET /v1/models/key-matrix`: 키별 모델 사용 가능 여부 매트릭스(JSON, y/n)
-- `GET /v1/models/live`: 실시간 모델 상태 페이지(웹)
-- `GET /debug/keys`: 각 OpenRouter 키의 실시간 인플라이트(active) 요청 현황 조회
-- `GET /debug/cooldown`: 현재 쿨다운 중인 키 목록 조회
-- `GET /debug/quota`: 일일 소진된 키 목록 조회
+- `POST /v1/chat/completions`: OpenAI-format chat completion endpoint
+- `GET /health`: health check
+- `GET /v1/models/status`: real-time model policy/modality/performance stats (JSON; `?scope=all` includes speech/audio/video)
+- `GET /v1/models/key-matrix`: per-key model availability matrix (JSON, y/n)
+- `GET /v1/models/live`: real-time model status page (web)
+- `GET /debug/keys`: real-time in-flight (active) requests for each OpenRouter key
+- `GET /debug/cooldown`: list of keys currently cooling down
+- `GET /debug/quota`: list of keys exhausted for the day

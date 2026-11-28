@@ -1,34 +1,34 @@
-# Screener 도메인 개요
+# Screener Domain Overview
 
-## 역할
+## Role
 
-미국 주식 시장에서 13인의 거장 합의 기준(공통 필터)을 만족하는 우량 종목 리스트를 자동 스크리닝합니다.
+Automatically screens the US stock market for a list of quality stocks that satisfy the 13 gurus' consensus criteria (the common filter).
 
-## 핵심 필터 기준 (13인 거장 공통분모)
+## Core filter criteria (the 13 gurus' common denominator)
 
-13인의 거장(버핏, 그레이엄, 클라먼, 파브라이, 그린블라트 등)이 공통으로 요구하는 안전성과 수익성 기본 마지노선:
-- **시가총액**: 3,000억원 ($2.5억 이상)
-- **부채비율 (TTM)**: 100% 이하
-- **이자보상배율 (TTM)**: 3배 이상
-- **영업이익률 (TTM)**: 10% 이상
-- **ROE (TTM)**: 10% 이상
+The baseline safety and profitability thresholds that the 13 gurus (Buffett, Graham, Klarman, Pabrai, Greenblatt, etc.) all require:
+- **Market cap**: ₩300 billion (at least $250 million)
+- **Debt ratio (TTM)**: 100% or less
+- **Interest coverage (TTM)**: 3x or more
+- **Operating margin (TTM)**: 10% or more
+- **ROE (TTM)**: 10% or more
 
-## 책임 범위
+## Responsibilities
 
-- 미국 주식(nation=us) 유니버스에서 거장 공통 필터를 통과한 종목 추출 (최대 200개)
-- 티커 심볼 정규화 (토스 내부 코드 → 표준 티커 변환)
-- 중복 및 제외 대상 필터링
-- 스크리닝 통과 종목 리스트를 Report 도메인에 전달
+- Extract stocks from the US universe (nation=us) that pass the guru common filter (up to 200)
+- Normalize ticker symbols (Toss internal code → standard ticker)
+- Filter out duplicates and excluded stocks
+- Hand the list of stocks that passed screening to the Report domain
 
-## 외부 의존성
+## External dependencies
  
-- **토스증권 비공개 WTS Screener API (직접 호출)**:
-  - 세션 발급: `GET https://wts-api.tossinvest.com/api/v3/init` (XSRF-TOKEN 및 deviceId 쿠키)
-  - 거장 공통 필터 조회: `POST https://wts-cert-api.tossinvest.com/api/v2/screener/screen`
-  - 티커 심볼 보강: `GET https://wts-info-api.tossinvest.com/api/v2/stock-infos`
+- **Private Toss Securities WTS Screener API (called directly)**:
+  - Session issuance: `GET https://wts-api.tossinvest.com/api/v3/init` (XSRF-TOKEN and deviceId cookies)
+  - Guru common filter query: `POST https://wts-cert-api.tossinvest.com/api/v2/screener/screen`
+  - Ticker symbol enrichment: `GET https://wts-info-api.tossinvest.com/api/v2/stock-infos`
 
-## 관련 문서
+## Related documents
 
-- [데이터 구조](./data-structures.md)
-- [함수 명세](./functions.md)
-- [테스트 케이스](./tests.md)
+- [Data structures](./data-structures.md)
+- [Function specifications](./functions.md)
+- [Test cases](./tests.md)

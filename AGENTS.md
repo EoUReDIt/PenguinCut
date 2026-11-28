@@ -28,7 +28,7 @@ When the user asks to implement, fix, or modify code (anything other than a read
 
 1. **Work in the thread's worktree**: If `node_modules` is missing, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/worktree-setup.ps1`.
 2. **Self-verify**: Run the modified service's verification commands above and confirm they pass.
-3. **Commit**: Stage only your task's files and commit using the repo's Korean Conventional Commit format (`<type>(<scope>): <한글 제목>`, see `docs/rules/git-convention.md`).
+3. **Commit**: Stage only your task's files and commit using the repo's Korean Conventional Commit format (`<type>(<scope>): <Korean subject>`, see `docs/rules/git-convention.md`).
 4. **Merge to `main`, push, and delete the finished worktree**:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/worktree-finish.ps1
@@ -45,6 +45,7 @@ When the user asks to implement, fix, or modify code (anything other than a read
 ## Context Pointers (Read On Demand)
 
 - **System architecture / data pipeline** → `docs/architecture/overview.md`
+- **Self-hosting with Coolify (Dockerfiles, env vars, build packs)** → `docs/architecture/coolify.md`
 - **TS / Python coding standards** → `docs/rules/coding-standards.md`
 - **Linter / typecheck / CI setup** → `docs/rules/lint-config.md`
 - **Issue triage (UI / bug / complex change)** → `.agents/skills/handle-issue/SKILL.md`

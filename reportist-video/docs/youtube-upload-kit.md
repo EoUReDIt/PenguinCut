@@ -1,28 +1,28 @@
-# YouTube 업로드 키트 — PenguinCut 36초 필름 (7개 언어)
+# YouTube Upload Kit — PenguinCut 36-Second Film (7 languages)
 
-- 파일 위치: `reportist-video/public/media/`
-- 파일: `promo-ko.mp4`, `promo-en.mp4`, `promo-ja.mp4`, `promo-zh.mp4`, `promo-es.mp4`, `promo-fr.mp4`, `promo-de.mp4`
-- 사양: 1280×720, 36초, 음악만 (대사 없음), 약 4.3MB — 세로 버전은 720×1280 (`promo-v-*.mp4`)
-- 채널: `@penguincut_ai`
+- File location: `reportist-video/public/media/`
+- Files: `promo-ko.mp4`, `promo-en.mp4`, `promo-ja.mp4`, `promo-zh.mp4`, `promo-es.mp4`, `promo-fr.mp4`, `promo-de.mp4`
+- Spec: 1280×720, 36 s, music only (no dialogue), about 4.3MB — the portrait version is 720×1280 (`promo-v-*.mp4`)
+- Channel: `@penguincut_ai`
 
-## 공통 설정
+## Common settings
 
-| 항목 | 값 |
+| Item | Value |
 | --- | --- |
-| 카테고리 | 과학 및 기술 (Science & Technology) |
-| 시청자층 | 아동용이 아닙니다 |
-| 변경된 콘텐츠 | 아니요 (실제 인물·사건을 AI로 재현한 장면 없음) |
-| 재생목록 | `PenguinCut — 36-second film` (7개 모두 추가) |
-| 댓글 | 허용, 게시 후 채널 댓글 고정 |
-| 자막 | 대사가 없어 불필요. 자동 자막이 생기면 그대로 두거나 삭제 |
-| 공개 | 공개. 가능하면 하루 1개씩 예약 공개 |
-| 썸네일 | 전화번호 인증 전에는 자동 프레임. 인증 후 커스텀 썸네일 권장 |
+| Category | Science & Technology |
+| Audience | Not made for kids |
+| Altered content | No (no AI-recreated scenes of real people or events) |
+| Playlist | `PenguinCut — 36-second film` (add all 7) |
+| Comments | Allowed; pin a channel comment after publishing |
+| Subtitles | Not needed since there's no dialogue. If auto-captions appear, leave or delete them |
+| Visibility | Public. Schedule one per day if possible |
+| Thumbnail | Auto frame until phone verification; custom thumbnail recommended after verification |
 
-## 한눈에 보기
+## At a glance
 
-| 순서 | 파일 | 동영상 언어 | 제목 | 링크 |
+| Order | File | Video language | Title | Link |
 | --- | --- | --- | --- | --- |
-| 1 | `promo-ko.mp4` | 한국어 | 펭귄컷(PenguinCut) — 36초로 보는 AI 영상 하이라이트 | https://penguincut.com/ko/ |
+| 1 | `promo-ko.mp4` | 한국어 (Korean) | 펭귄컷(PenguinCut) — 36초로 보는 AI 영상 하이라이트 | https://penguincut.com/ko/ |
 | 2 | `promo-en.mp4` | English | PenguinCut — AI Video Highlight Editor in 36 Seconds | https://penguincut.com/ |
 | 3 | `promo-ja.mp4` | 日本語 | PenguinCut — 36秒でわかるAI動画ハイライトエディター | https://penguincut.com/ja/ |
 | 4 | `promo-zh.mp4` | 中文（简体） | PenguinCut — 36 秒看懂 AI 视频精彩片段编辑器 | https://penguincut.com/zh/ |
@@ -30,15 +30,17 @@
 | 6 | `promo-fr.mp4` | Français | PenguinCut — L'éditeur de highlights par IA en 36 secondes | https://penguincut.com/fr/ |
 | 7 | `promo-de.mp4` | Deutsch | PenguinCut — Der KI-Highlight-Editor in 36 Sekunden | https://penguincut.com/de/ |
 
-## 1. 한국어 — promo-ko.mp4
+> Each language section below contains the paste-ready copy in that video's own language, so the Korean copy in section 1 is intentionally left in Korean.
 
-**제목**
+## 1. Korean — promo-ko.mp4
+
+**Title** (English: "PenguinCut — AI video highlights in 36 seconds")
 
 ```
 펭귄컷(PenguinCut) — 36초로 보는 AI 영상 하이라이트
 ```
 
-**설명**
+**Description**
 
 ```
 펭귄컷(PenguinCut)은 AI로 영상 속 최고의 순간을 찾아 16:9 또는 9:16 하이라이트로 완성합니다.
@@ -50,13 +52,13 @@
 #펭귄컷 #PenguinCut #AI영상편집
 ```
 
-**태그**
+**Tags**
 
 ```
 펭귄컷, 팽귄컷, PenguinCut, AI 영상 하이라이트, 하이라이트 편집, 영상 하이라이트 만들기, AI 영상 편집, 유튜브 하이라이트, AI video highlight
 ```
 
-**고정 댓글**
+**Pinned comment** (English: "PenguinCut starts right in your browser, no install needed.")
 
 ```
 펭귄컷은 설치 없이 브라우저에서 바로 시작할 수 있어요. → https://penguincut.com/ko/
@@ -254,38 +256,38 @@ PenguinCut, KI-Highlight-Editor, Highlight-Generator, Video-Highlights, KI-Video
 PenguinCut läuft direkt im Browser, ohne Installation. Hier starten → https://penguincut.com/de/
 ```
 
-## Shorts (세로) 버전
+## Shorts (portrait) version
 
-같은 36초 필름의 세로 버전이 7개 언어로 있습니다.
+The same 36-second film has a portrait version in 7 languages.
 
-- 파일: `promo-v-ko.mp4`, `promo-v-en.mp4`, `promo-v-ja.mp4`, `promo-v-zh.mp4`, `promo-v-es.mp4`, `promo-v-fr.mp4`, `promo-v-de.mp4`
-- 사양: 720×1280, 36초 — Shorts 자격(3분 이하) 충족
-- 제목: 가로 버전 제목 뒤에 ` #Shorts`를 붙입니다. 예: `펭귄컷(PenguinCut) — 36초로 보는 AI 영상 하이라이트 #Shorts`
-- 설명: 해당 언어의 가로 버전 설명을 그대로 쓰고, 첫 줄만 세로 하이라이트 문구로 바꿔도 됩니다.
-- 공개: 가로 버전과 같은 날 올리면 노출이 분산되므로, 가로 영상 공개 다음 날 올리는 편이 좋습니다.
+- Files: `promo-v-ko.mp4`, `promo-v-en.mp4`, `promo-v-ja.mp4`, `promo-v-zh.mp4`, `promo-v-es.mp4`, `promo-v-fr.mp4`, `promo-v-de.mp4`
+- Spec: 720×1280, 36 s — meets Shorts eligibility (3 minutes or less)
+- Title: append ` #Shorts` to the landscape version's title. e.g. `펭귄컷(PenguinCut) — 36초로 보는 AI 영상 하이라이트 #Shorts`
+- Description: reuse the landscape description for that language as-is; you may change just the first line to a portrait-highlight phrase.
+- Publishing: uploading on the same day as the landscape version splits exposure, so it's better to upload the day after the landscape video goes public.
 
-## 업로드 순서
+## Upload order
 
-같은 영상의 언어별 버전을 같은 날 7개 한꺼번에 공개하면 초기 노출이 분산되고 채널이 스팸처럼 보일 수 있습니다. 하루 1개씩 예약 공개를 권합니다.
+Publishing all 7 language versions of the same video on the same day splits early exposure and can make the channel look like spam. Scheduling one per day is recommended.
 
-| 순서 | 파일 | 공개 시점 |
+| Order | File | Publish time |
 | --- | --- | --- |
 | 1 | `promo-ko.mp4` | D+0 |
-| 2 | `promo-en.mp4` | D+0 (한국어와 2시간 간격) |
+| 2 | `promo-en.mp4` | D+0 (2 hours after the Korean one) |
 | 3 | `promo-ja.mp4` | D+1 |
 | 4 | `promo-zh.mp4` | D+2 |
 | 5 | `promo-es.mp4` | D+3 |
 | 6 | `promo-fr.mp4` | D+4 |
 | 7 | `promo-de.mp4` | D+5 |
 
-- 한국·일본·중국: 20:00 KST
-- 영어: 09:00 KST (미국 동부 전날 19:00)
-- 유럽어: 20:00 KST (유럽 점심시간)
+- Korea, Japan, China: 20:00 KST
+- English: 09:00 KST (19:00 the previous day, US Eastern)
+- European languages: 20:00 KST (European lunchtime)
 
-## 업로드 후
+## After uploading
 
-1. 채널 프로필 사진을 `brand-assets/avatar-dark-800.png`로 교체 (현재 기본 `P` 아바타)
-2. 고정 댓글 작성 → 채널 계정으로 댓글 → `고정`
-3. 채널 맞춤설정에서 추천 영상을 한국어 또는 영어로 지정
-4. 재생목록 `PenguinCut — 36-second film`을 채널 홈에 노출
-5. 채널 URL `https://www.youtube.com/@penguincut_ai`를 `SITE.sameAs`에 추가
+1. Replace the channel profile picture with `brand-assets/avatar-dark-800.png` (currently the default `P` avatar)
+2. Write the pinned comment → comment as the channel account → `Pin`
+3. In channel customization, set the featured video to the Korean or English one
+4. Show the `PenguinCut — 36-second film` playlist on the channel home
+5. Add the channel URL `https://www.youtube.com/@penguincut_ai` to `SITE.sameAs`

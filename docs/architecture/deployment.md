@@ -1,11 +1,13 @@
-# 배포 전략
+# Deployment Strategy
+
+> Self-hosting on your own server with Coolify instead of Vercel / Hugging Face? See [coolify.md](./coolify.md).
 
 ## reportist-ai-gateway → Vercel
 
-### 환경 구성
-- **런타임**: Bun
-- **프레임워크**: Elysia (Bun.serve 엔트리포인트)
-- **리전**: ICN1 (Seoul) 또는 NRT1 (Tokyo) — 한국 시장 기준
+### Environment
+- **Runtime**: Bun
+- **Framework**: Elysia (Bun.serve entry point)
+- **Region**: ICN1 (Seoul) or NRT1 (Tokyo) — based on the Korean market
 
 ### vercel.json
 ```json
@@ -20,30 +22,30 @@
 }
 ```
 
-### 환경변수 (Vercel Dashboard)
+### Environment variables (Vercel Dashboard)
 ```
-GATEWAY_SECRET=           # 내부 호출 인증 토큰
+GATEWAY_SECRET=           # Auth token for internal calls
 GEMINI_API_KEY_1=
 GEMINI_API_KEY_2=
 OPENAI_API_KEY_1=
 CLAUDE_API_KEY_1=
 ```
 
-### 무료 티어 제약
-- 함수 실행 시간: 최대 10초 (Hobby 플랜)
-- 월간 요청 수: 100,000건
-- 대역폭: 100GB
+### Free-tier limits
+- Function execution time: up to 10 seconds (Hobby plan)
+- Monthly requests: 100,000
+- Bandwidth: 100GB
 
 ---
 
 ## reportist-analyzer → HuggingFace Docker Space
 
-### Space 설정
+### Space settings
 ```
-Space 이름: reportist-analyzer
+Space name: reportist-analyzer
 SDK: Docker
-하드웨어: CPU Basic (무료)
-Persistent Storage: 필요 없음 (Supabase 사용)
+Hardware: CPU Basic (free)
+Persistent Storage: not needed (uses Supabase)
 ```
 
 ### Dockerfile
@@ -69,23 +71,23 @@ AI_GATEWAY_SECRET=
 TOSS_API_KEY=
 KIS_API_KEY=
 DISCORD_WEBHOOK_URL=
-PAPER_TRADING_MODE=true  # 실거래 전 반드시 false로 변경
+PAPER_TRADING_MODE=true  # Must be changed to false before live trading
 ```
 
-### 무료 티어 제약
-- **Sleep 정책**: 48시간 유휴 시 슬립
-  - 대응: scheduler가 GitHub Actions cron으로 매일 깨우기
-  - 또는 Space 설정에서 "Always On" 활성화 (유료)
-- **메모리**: 16GB RAM (CPU Basic)
-- **영구 저장소**: 없음 (필요 시 Supabase Storage 사용)
+### Free-tier limits
+- **Sleep policy**: sleeps after 48 hours idle
+  - Workaround: have a GitHub Actions cron wake the scheduler every day
+  - Or enable "Always On" in the Space settings (paid)
+- **Memory**: 16GB RAM (CPU Basic)
+- **Persistent storage**: none (use Supabase Storage if needed)
 
-### GitHub Actions Warm-up (무료 대안)
+### GitHub Actions warm-up (free alternative)
 ```yaml
 # .github/workflows/warmup.yml
 name: Warmup HF Space
 on:
   schedule:
-    - cron: '0 2 * * *'  # UTC 02:00 = KST 11:00 (배치 1시간 전)
+    - cron: '0 2 * * *'  # UTC 02:00 = KST 11:00 (1 hour before the batch)
 jobs:
   warmup:
     runs-on: ubuntu-latest
@@ -97,21 +99,21 @@ jobs:
 
 ## Supabase
 
-서버 배포 없음. 클라이언트 라이브러리로만 사용.
+No server deployment. Used only through the client library.
 
 ```
-프로젝트 이름: reportist
+Project name: reportist
 Region: ap-northeast-1 (Tokyo)
-사용 테이블: reports, orders, error_logs
+Tables used: reports, orders, error_logs
 ```
 
 ---
 
-## 배포 순서
+## Deployment order
 
-1. `reportist-ai-gateway` Vercel 배포 → URL 확보
-2. Supabase 프로젝트 생성 → 스키마 적용
-3. `reportist-analyzer` HF Space 배포 (PAPER_TRADING_MODE=true)
-4. GitHub Actions warm-up 설정
-5. 최소 1주일 paper-trading 모드로 검증
-6. `PAPER_TRADING_MODE=false` 로 변경 → 실거래 시작
+1. Deploy `reportist-ai-gateway` to Vercel → get its URL
+2. Create the Supabase project → apply the schema
+3. Deploy `reportist-analyzer` to the HF Space (PAPER_TRADING_MODE=true)
+4. Set up the GitHub Actions warm-up
+5. Validate in paper-trading mode for at least one week
+6. Change to `PAPER_TRADING_MODE=false` → start live trading

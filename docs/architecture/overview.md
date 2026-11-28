@@ -1,76 +1,75 @@
-# 전체 시스템 아키텍처
+# Overall System Architecture
 
-## 1. 시스템 개요
+## 1. System overview
 
 ```
-[매일 12:00 KST 트리거]
+[Daily 12:00 KST trigger]
         |
         v
 [reportist-analyzer: Scheduler]
         |
-        +---> [휴장일 가드] 주말 및 미국 증시(NYSE) 공휴일 스킵 검사
+        +---> [Market-holiday guard] skip weekends and US market (NYSE) holidays
         |
-        +---> [Screener] 토스 13인 거장 '공통' 필터 (nation=us, size=200)
+        +---> [Screener] Toss 13-guru "common" filter (nation=us, size=200)
         |
-        +---> [Screener-Roma] DataRoma 그랜드 포트폴리오 (슈퍼인베스터 보유자 10명 이상)
-        |         └─ 토스 통과 종목과 중복 티커 제거 후 분석 대상에 병합
+        +---> [Screener-Roma] DataRoma grand portfolio (held by 10+ superinvestors)
+        |         └─ remove tickers already passed by Toss, then merge into the analysis targets
         |
-        +---> [Guru-Report] 스크리닝 상위 종목별 4단계 파이프라인:
+        +---> [Guru-Report] 4-stage pipeline per top screened stock:
         |       |
-        |       +---> [1단계] DataPackBuilder (Yahoo/SEC/Toss 팩트 수집)
+        |       +---> [Stage 1] DataPackBuilder (collect Yahoo/SEC/Toss facts)
         |       |         └─ Supabase guru_reports.datapack
-        |       +---> [2단계] AI-Gateway (13인 거장 요약 블록 병렬 생성)
+        |       +---> [Stage 2] AI-Gateway (generate the 13 guru summary blocks in parallel)
         |       |         └─ Supabase guru_opinions
-        |       +---> [3단계] 최종 마스터 투자 보고서 생성
+        |       +---> [Stage 3] Generate the final master investment report
         |       |         └─ Supabase guru_reports.final_report
-        |       +---> [4단계] Supabase DB 동기화 (guru_reports, guru_opinions, guru_votes)
+        |       +---> [Stage 4] Sync to Supabase DB (guru_reports, guru_opinions, guru_votes)
         |
-        +---> [Discord 알림] 일일 파이프라인 완료 및 스크리닝/리포트 요약 전송
+        +---> [Discord alert] send daily pipeline completion and screening/report summary
 
 
 [reportist-ai-gateway - Vercel]
-  - Gemini, OpenAI, Anthropic 등 멀티키 로테이션
-  - OpenAI 응답 규격으로 통일 출력
-  - 에러 시 다음 키/모델로 즉시 전환
+  - Multi-key rotation for Gemini, OpenAI, Anthropic, etc.
+  - Unified output in the OpenAI response format
+  - Switch immediately to the next key/model on error
 ```
 
-## 2. 서비스 경계
+## 2. Service boundaries
 
 ### reportist-ai-gateway (Vercel)
-- **역할**: LLM 프록시 + 키/모델 로테이션
-- **입력**: OpenAI 규격 요청 (`/v1/chat/completions`)
-- **출력**: OpenAI 규격 응답
-- **지원 모델**: OpenRouter 무료 모델 풀 및 상위 LLM
-- **로직**: 에러(429, 500, 503) 발생 시 즉시 다음 키/모델로 전환
+- **Role**: LLM proxy + key/model rotation
+- **Input**: OpenAI-format requests (`/v1/chat/completions`)
+- **Output**: OpenAI-format responses
+- **Supported models**: OpenRouter free model pool and higher-tier LLMs
+- **Logic**: switch immediately to the next key/model on errors (429, 500, 503)
 
 ### reportist-analyzer (HuggingFace)
-- **역할**: 종목 스크리닝 + 13인 거장 심층 분석 보고서 생성 + 일일 배치 스케줄러
-- **내부 서브도메인 & 모듈**:
-  - `screener` — 토스 거장 공통 필터 + DataRoma 슈퍼인베스터 포트폴리오 스크리닝
-  - `report` — DataPackBuilder + 13인 거장 심층 리포트 생성 파이프라인
-  - `scheduler` — APScheduler 배치 (월~금 12:00 KST, 미장 휴장일 가드)
-  - `error-log` — 에러 수집 및 Discord 알림
+- **Role**: stock screening + 13-guru in-depth report generation + daily batch scheduler
+- **Internal subdomains & modules**:
+  - `screener` — Toss guru common filter + DataRoma superinvestor portfolio screening
+  - `report` — DataPackBuilder + 13-guru in-depth report pipeline
+  - `scheduler` — APScheduler batch (Mon–Fri 12:00 KST, US market holiday guard)
+  - `error-log` — error collection and Discord alerts
 
-## 3. 데이터 흐름
+## 3. Data flow
 
 ```
-[12:00 KST] scheduler 트리거
-    → market_guard.is_market_open(today) 검사 (주말/공휴일 시 조기 종료)
-    → screener.get_stock_list() → 토스 통과 종목 리스트 반환
-    → roma.get_stock_list() → DataRoma 보유 종목 반환 (실패 시 무시하고 계속)
-    → 중복 티커 제거 후 분석 대상(targets) 확정 (screeners 라벨 병합)
+[12:00 KST] scheduler trigger
+    → market_guard.is_market_open(today) check (exit early on weekends/holidays)
+    → screener.get_stock_list() → returns the list of stocks that passed Toss
+    → roma.get_stock_list() → returns DataRoma holdings (on failure, ignore and continue)
+    → remove duplicate tickers and finalize the analysis targets (merge screeners labels)
     → for ticker in targets:
-        → [1단계] DataPackBuilder.build(ticker) → 팩트 데이터팩 구축
-        → [2단계] 13인 거장 요약 블록 생성
-        → [3단계] 최종 종합 투자 보고서 생성
-        → [4단계] Supabase guru_reports, guru_opinions, guru_votes 저장
+        → [Stage 1] DataPackBuilder.build(ticker) → build the fact datapack
+        → [Stage 2] generate the 13 guru summary blocks
+        → [Stage 3] generate the final consolidated investment report
+        → [Stage 4] save to Supabase guru_reports, guru_opinions, guru_votes
     → discord_notifier.send_pipeline_summary()
 ```
 
-## 4. 핵심 설계 원칙
+## 4. Core design principles
 
-1. **Fact First** — Yahoo Finance, SEC 공시 등 객관적 팩트 데이터팩 선구축 후 거장 AI 분석 투입
-2. **Deterministic Opinions** — 모델 및 프롬프트 버전 고정으로 판단 일관성 유지
-3. **Resilient Scheduling** — 휴장일 가드 및 종목별 격리 처리로 일부 종목 실패 시에도 전체 배치 완주
-4. **Transparent Audit** — 13인 거장 개별 평가 전문을 Supabase에 영속화하여 근거 추적 가능
-
+1. **Fact First** — build an objective fact datapack (Yahoo Finance, SEC filings, etc.) before feeding the guru AI analysis
+2. **Deterministic Opinions** — pin model and prompt versions to keep judgments consistent
+3. **Resilient Scheduling** — the holiday guard and per-stock isolation let the whole batch finish even if some stocks fail
+4. **Transparent Audit** — persist each of the 13 gurus' full evaluations in Supabase so the reasoning is traceable

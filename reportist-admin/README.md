@@ -22,23 +22,23 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Admin visualization focus
 
-`reportist-admin` 화면은 아래 흐름을 한 번에 보여주는 것을 목표로 해요.
+The `reportist-admin` UI aims to show the following flow all in one place.
 
-1. **추천 근거**: 실시간 스크리너 + DataRoma 후보 비교
-2. **비교 분석**: 13인 거장 투표 히트맵, 리포트 커버리지
-3. **분석 진행**: 파이프라인 단계/소요 시간
-4. **실행 결과**: 종목별 리포트 상세, 차트, 시스템 로그
+1. **Why it's recommended**: real-time screener vs. DataRoma candidate comparison
+2. **Comparative analysis**: 13-guru vote heatmap, report coverage
+3. **Analysis progress**: pipeline stages / time taken
+4. **Results**: per-stock report detail, charts, system logs
 
-현재 스크리너 탭에는 아래 시각 요소가 포함돼 있어요.
+The screener tab currently includes the following visual elements.
 
-- 매수/보유/매도 결정 카드(우선순위 상위 종목, 상승여력, 확신도, 기술 상태)
-- 스크리너 통합 후보 카드 그리드(내재가치/종가 + 내재가치 안정성)
-- 스크리너 조건 패널(토스 13인 공통, DataRoma Grand)
-- 차트 센터 탭(일봉·볼린저 밴드 전용, 스크리너와 분리)
-- 13인 거장 투표 히트맵(상위 후보 종목 기준)
-- 리포트 커버리지/교집합 KPI 요약
-- 파이프라인 단계별 소요 시간 차트(단계별 병목 확인)
-- 13인 거장 비교 분석(합의율 랭킹, 거장별 합의율 타임라인, 상관 매트릭스)
+- BUY/HOLD/SELL decision cards (top-priority stocks, upside, confidence, technical status)
+- Unified screener candidate card grid (intrinsic value / close + intrinsic value stability)
+- Screener criteria panel (Toss 13-guru common, DataRoma Grand)
+- Chart center tab (daily candles and Bollinger Bands only, separate from the screener)
+- 13-guru vote heatmap (based on top candidate stocks)
+- Report coverage / intersection KPI summary
+- Per-stage pipeline duration chart (to spot per-stage bottlenecks)
+- 13-guru comparative analysis (agreement-rate ranking, per-guru agreement timeline, correlation matrix)
 
 ## Learn More
 

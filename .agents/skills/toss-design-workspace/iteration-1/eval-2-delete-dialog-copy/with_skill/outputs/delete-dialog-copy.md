@@ -1,40 +1,42 @@
-# 삭제 확인 모달 문구 개선안
+# Delete Confirmation Modal — Copy Improvement Proposal
 
-## 현재 → 개선
+> The UI copy is Korean; English translations are given in parentheses.
 
-| 요소 | 현재 | 개선 |
+## Current → improved
+
+| Element | Current | Improved |
 |---|---|---|
-| 제목 | 경고 | **삭제할까요?** (대상을 알면 "메모를 삭제할까요?"처럼 구체적으로) |
-| 내용 | 정말 삭제하시겠습니까? 삭제된 데이터는 복구가 불가능합니다. | **삭제하면 되돌릴 수 없어요.** |
-| 보조 버튼 | 취소 | **닫기** |
-| 주 버튼 | 확인 | **삭제하기** (경고색 `#f04452`) |
+| Title | 경고 ("Warning") | **삭제할까요?** ("Delete this?") (if you know the target, be specific, e.g. "메모를 삭제할까요?" — "Delete the note?") |
+| Body | 정말 삭제하시겠습니까? 삭제된 데이터는 복구가 불가능합니다. ("Do you really wish to delete? Deleted data cannot be recovered.") | **삭제하면 되돌릴 수 없어요.** ("Once deleted, it can't be undone.") |
+| Secondary button | 취소 ("Cancel") | **닫기** ("Close") |
+| Primary button | 확인 ("OK") | **삭제하기** ("Delete") (warning color `#f04452`) |
 
-### 개선 후 모습
+### After the change
 
-> **삭제할까요?**
-> 삭제하면 되돌릴 수 없어요.
+> **삭제할까요?** (Delete this?)
+> 삭제하면 되돌릴 수 없어요. (Once deleted, it can't be undone.)
 >
-> [ 닫기 ] [ **삭제하기** ]
+> [ 닫기 Close ] [ **삭제하기 Delete** ]
 
-대상이 특정되면 제목에 그대로 담는 것이 가장 좋아요.
+When the target is known, it's best to put it right in the title.
 
-> **메모 3개를 삭제할까요?**
-> 삭제하면 되돌릴 수 없어요.
+> **메모 3개를 삭제할까요?** (Delete 3 notes?)
+> 삭제하면 되돌릴 수 없어요. (Once deleted, it can't be undone.)
 >
-> [ 닫기 ] [ **삭제하기** ]
+> [ 닫기 Close ] [ **삭제하기 Delete** ]
 
-## 왜 이렇게 바꿨나
+## Why these changes
 
-1. **제목 '경고' → 질문형 제목** — '경고'는 명사 라벨이고, 무엇을 결정해야 하는지 알려주지 않아요. 제목만 읽어도 상황을 알 수 있게 "○○을 삭제할까요?"로 바꿨어요. 오류가 아닌 확인 상황에 경고 프레임을 씌우는 것은 상황과 어긋난 시각 신호이기도 해요.
-2. **"~하시겠습니까" → 해요체 + 캐주얼한 경어** — "삭제하시겠습니까?"는 격식체·과공 표현이라 "삭제할까요?"로. "정말"은 이미 확인 모달이라는 형식이 전달하므로 뺐어요.
-3. **"복구가 불가능합니다" → "되돌릴 수 없어요"** — 수동·한자어 표현('복구 불가능')을 걷어내고 결과를 한 문장으로 고지했어요. 파괴적 액션 확인의 표준 형태는 "결과 고지 + 행동 버튼"이에요.
-4. **"취소" → "닫기"** — 다이얼로그 왼쪽(보조) 버튼은 항상 "닫기". "취소"는 부정적 뉘앙스라 쓰지 않아요.
-5. **"확인" → "삭제하기"** — 라벨만 보고 누르면 무슨 일이 생기는지 알 수 있어야 해요. 무색무취한 "확인"으로 파괴적 액션을 실행시키는 것은 불명확한 CTA(다크패턴)예요.
+1. **Title "경고" (Warning) → a question title** — "Warning" is a noun label and doesn't say what needs to be decided. It was changed to "○○을 삭제할까요?" ("Delete ○○?") so the title alone explains the situation. Framing a confirmation (not an error) as a warning is also a visual signal that doesn't match the situation.
+2. **"~하시겠습니까" → haeyo-che + casual honorifics** — "삭제하시겠습니까?" is formal and over-polite, so it became "삭제할까요?". "정말" (really) was dropped because the confirmation-modal format already conveys it.
+3. **"복구가 불가능합니다" (recovery is impossible) → "되돌릴 수 없어요" (can't be undone)** — stripped the passive, Sino-Korean phrasing ("복구 불가능") and stated the consequence in one sentence. The standard form for confirming a destructive action is "state the consequence + action button".
+4. **"취소" (Cancel) → "닫기" (Close)** — the left (secondary) button of a dialog is always "닫기". "취소" has a negative nuance, so it isn't used.
+5. **"확인" (OK) → "삭제하기" (Delete)** — the label alone should tell you what happens when you press it. Executing a destructive action with a bland "OK" is an unclear CTA (a dark pattern).
 
-## 구현 체크리스트
+## Implementation checklist
 
-- 확인(주) 버튼은 경고색 `#f04452`, 보조 버튼은 weak variant — 화면당 강조 버튼은 하나만.
-- 버튼 터치 타깃 ≥ 44px, 인접 버튼 간격 8px 이상.
-- 딤(dim) 클릭으로 닫기 허용이 기본. 열릴 때 다이얼로그로 포커스 이동, 배경에 `aria-hidden` + 포커스 트랩.
-- 삭제 완료 후에는 짧은 긍정 피드백: 토스트 "삭제했어요" (3초 자동 닫힘).
-- 삭제 대상 수량을 알면 제목에 포함: "메모 3개를 삭제할까요?"
+- The confirm (primary) button uses the warning color `#f04452`; the secondary button uses the weak variant — only one emphasized button per screen.
+- Button touch targets ≥ 44px, 8px or more between adjacent buttons.
+- Closing by clicking the dim area is allowed by default. On open, move focus into the dialog, set `aria-hidden` on the background, and trap focus.
+- After deleting, give short positive feedback: a toast "삭제했어요" ("Deleted") (auto-dismiss after 3 seconds).
+- If you know the number of items being deleted, include it in the title: "메모 3개를 삭제할까요?" ("Delete 3 notes?")

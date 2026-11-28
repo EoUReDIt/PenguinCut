@@ -1,21 +1,25 @@
-# Disquiet (디스콰이엇) 프로젝트 소개
+# Disquiet Project Introduction
 
-대상: disquiet.io
-형식: 프로젝트 등록 (메이커 계정으로 직접 등록)
-성격: 한국 메이커 커뮤니티. 자기 제품 자랑보다 "왜 만들었고 뭐가 어려웠는지"에 반응이 좋습니다. 링크 클릭보다 실제 사용 후기가 남는 채널입니다.
+Target: disquiet.io
+Format: project listing (registered directly with a maker account)
+Nature: Korean maker community. "Why I built it and what was hard" lands better than bragging about the product. It's a channel that produces real usage reviews more than link clicks.
 
-## 한 줄 소개 (60자 이내 권장)
+> Disquiet is a Korean-language community, so the paste-ready copy below stays in Korean. An English translation follows each block for reference — do not post the translation.
+
+## One-line introduction (60 characters or less recommended)
 
 ```
 긴 영상에서 가장 강한 순간만 골라 16:9 또는 9:16 하이라이트로 만들어 주는 브라우저 앱
 ```
 
-## 카테고리 · 태그
+English: "A browser app that picks only the strongest moments from long videos and turns them into a 16:9 or 9:16 highlight."
 
-- 카테고리: **영상 · AI**
-- 태그: `AI`, `영상편집`, `하이라이트`, `브라우저`, `사이드프로젝트`
+## Category · tags
 
-## 소개 본문
+- Category: **영상 · AI** (Video · AI)
+- Tags: `AI`, `영상편집` (video editing), `하이라이트` (highlights), `브라우저` (browser), `사이드프로젝트` (side project)
+
+## Introduction body
 
 ```
 찍어 두고 한 번도 다시 안 본 영상이 많았습니다.
@@ -41,7 +45,33 @@
 https://penguincut.com
 ```
 
-## 메이커 코멘트 (첫 댓글)
+English translation:
+
+```
+I had a lot of videos I shot and never watched again.
+
+30 minutes from a trip, 2 hours of raw wedding footage, 90 minutes of a weekend game recording. Open an editing app and just picking cuts takes an hour — that time feels wasted, so I end up never touching them.
+
+So I built it so the AI does the "picking" and people only do the "checking and polishing".
+
+1. Drop a video into the browser and it samples frames at a fixed interval.
+2. A vision model analyzes the sample frames and picks candidate dramatic segments.
+3. It chooses 1–3 decisive segments per video and trims them to 1.5–4.5 seconds each. Overlapping segments are removed.
+4. The user reviews the cuts and trims or reorders them.
+5. It adds an intro, date/place transitions, an outro, background music, and captions, and renders a single 16:9 or 9:16 video.
+
+The original videos are never uploaded to a server. Analysis uses a small number of frames extracted in the browser, and the final render also runs in the browser. So server costs don't scale with video length, and free models can be offered by default.
+
+The thing I wrestled with longest was rendering. Stitching cuts with Canvas + MediaRecorder + Web Audio made the audio drop at segment boundaries and frames skip one at a time. Only after joining the audio buffers at each boundary and pinning each cut's start frame did the output look natural.
+
+You choose the format when starting a new project. It supports 16:9 for YouTube and 9:16 for Shorts, Reels, and TikTok, and in 9:16 it places captions and crops based on each platform's safe area. When turning portrait footage into 16:9, it crops based on where the subject is.
+
+It supports 7 languages (Korean, English, Japanese, Chinese, Spanish, French, German), and the default AI model is free.
+
+https://penguincut.com
+```
+
+## Maker comment (first comment)
 
 ```
 만든 사람입니다. 처음엔 컷을 많이 뽑아 주면 좋겠다고 생각했는데, 실제로 써 보니 20~30개 중에 진짜 쓸 건 두세 개더군요. 그래서 영상 하나당 1~3구간만 고르게 바꿨습니다. 대신 인트로·브릿지·아웃트로를 붙여서 결과물이 "짧은 클립 모음"이 아니라 한 편의 영상처럼 보이게 했습니다.
@@ -49,8 +79,16 @@ https://penguincut.com
 이 방향이 맞는지 궁금합니다. 컷이 더 많았으면 좋겠는지, 아니면 지금처럼 적고 강한 쪽이 좋은지 알려 주세요. 그리고 어떤 영상으로 써 보셨는지도요.
 ```
 
-## 주의
+English translation:
 
-- Disquiet는 프로젝트를 올린 뒤 **업데이트 로그를 꾸준히 남기는 것**이 노출에 도움이 됩니다. 첫 버전만 올리고 끝내지 마세요.
-- "무료"를 강조하면 가격 정책 질문이 바로 옵니다. "기본 모델 무료, 자기 API 키 연결 가능"으로 일관되게 답하세요.
-- 실제 사용 화면 스크린샷 3장 이상을 함께 올리는 게 좋습니다. `docs/launch/assets/ph-01-editor.png` ~ `ph-03-bridges.png`를 쓰고, 세로 결과물은 `public/media/poster-v-ko.webp`를 추가하면 됩니다.
+```
+I'm the maker. At first I thought it would be great to pull lots of cuts, but when I actually used it, only two or three out of 20–30 were really usable. So I changed it to pick just 1–3 segments per video. In exchange, it adds an intro, bridges, and an outro so the result looks like a single video rather than "a bunch of short clips".
+
+I'm curious whether this is the right direction. Let me know if you'd want more cuts, or if fewer, stronger ones like now is better. And tell me what kind of videos you tried it with.
+```
+
+## Notes
+
+- On Disquiet, **regularly posting update logs** after listing the project helps visibility. Don't post the first version and stop there.
+- Emphasizing "free" immediately invites pricing questions. Answer consistently with "the default model is free, and you can connect your own API key".
+- It's best to upload at least three screenshots of the actual UI. Use `docs/launch/assets/ph-01-editor.png` ~ `ph-03-bridges.png`, and add `public/media/poster-v-ko.webp` for the portrait output.

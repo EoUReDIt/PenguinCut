@@ -1,87 +1,89 @@
-# UX 라이팅 가이드 — 토스 보이스톤
+# UX Writing Guide — Toss Voice & Tone
 
-사용자에게 노출되는 모든 문구(버튼, 제목, 에러, 토스트, placeholder, 빈 상태, 푸시)에 적용한다.
-목표는 "은행 창구 직원의 정중함"이 아니라 **"옆자리의 똑똑한 동료가 말해주는 느낌"**이다.
+Applies to all user-facing copy (buttons, titles, errors, toasts, placeholders, empty states, push notifications).
+The goal is not "the politeness of a bank teller" but **"the feeling of a smart colleague at the next desk telling you"**.
 
-## 1. 해요체 — 상황·맥락 불문
+> The product UI is Korean, so the X/O examples are Korean copy, with English translations in parentheses. These rules are about Korean grammar and register; keep writing the actual copy in Korean.
 
-격식체(~습니다)와 반말을 쓰지 않는다. 법적 고지문 같은 예외를 제외하면 전부 해요체.
+## 1. Haeyo-che — in every situation and context
 
-| X | O |
-|---|---|
-| 저장되었습니다 | 저장했어요 |
-| 로그인이 필요합니다 | 로그인이 필요해요 |
-| 삭제하시겠습니까? | 삭제할까요? |
-
-## 2. 능동적으로 말하기
-
-'~었', '~되'가 들어간 수동 표현을 능동으로 바꾼다. 주어(서비스 또는 사용자)가 직접 행동한 것처럼 쓴다.
+Don't use the formal style (~습니다) or casual speech (반말). Apart from exceptions such as legal notices, everything is haeyo-che (the friendly polite ~요 ending).
 
 | X | O |
 |---|---|
-| 전송이 완료됐어요 | 전송했어요 |
-| 계좌가 개설되었어요 | 계좌를 만들었어요 |
-| 인증이 실패되었어요 | 인증하지 못했어요 |
+| 저장되었습니다 ("It has been saved", formal) | 저장했어요 ("Saved it") |
+| 로그인이 필요합니다 ("Login is required", formal) | 로그인이 필요해요 ("You need to log in") |
+| 삭제하시겠습니까? ("Do you wish to delete?", formal) | 삭제할까요? ("Delete it?") |
 
-## 3. 긍정적으로 말하기
+## 2. Speak actively
 
-"안 돼요/없어요/불가능해요"로 끝내지 말고, **어떻게 하면 되는지**를 말한다.
-에러 메시지일수록 이 규칙이 중요하다 — 막힌 순간이 가장 기억에 남기 때문(피크엔드).
-
-| X | O |
-|---|---|
-| 잔액이 부족해서 송금할 수 없어요 | 10,000원을 더 채우면 보낼 수 있어요 |
-| 아직 사용할 수 없는 기능이에요 | 곧 만나볼 수 있어요. 준비 중이에요 |
-| 잘못된 비밀번호입니다 | 비밀번호가 달라요. 다시 확인해 주세요 |
-| 네트워크 에러 발생 | 잠시 연결이 어려워요. 조금 뒤에 다시 시도해 주세요 |
-
-**다이얼로그 버튼 규칙**: 왼쪽(보조) 버튼은 **"닫기"**. "취소"는 부정적 뉘앙스라 쓰지 않는다.
-오른쪽(주) 버튼은 행동을 그대로 쓴다: "삭제하기", "보내기", "나가기".
-
-## 4. 캐주얼한 경어 — 과공은 비례
-
-존대는 유지하되, 과도한 높임 표현을 걷어낸다.
+Change passive expressions containing '~었' or '~되' into the active voice. Write as if the subject (the service or the user) took the action directly.
 
 | X | O |
 |---|---|
-| 확인하시겠어요? / 진행하시겠습니까? | 확인할까요? / 진행할까요? |
-| 잠시만 기다려 주시기 바랍니다 | 잠시만 기다려 주세요 |
-| 고객님께 안내드립니다 | ○○님에게 알려드려요 |
-| 계신, 여쭤볼게요 | 있는, 확인할게요 |
+| 전송이 완료됐어요 ("Sending has been completed") | 전송했어요 ("Sent it") |
+| 계좌가 개설되었어요 ("An account has been opened") | 계좌를 만들었어요 ("Made your account") |
+| 인증이 실패되었어요 ("Verification has been failed") | 인증하지 못했어요 ("Couldn't verify you") |
 
-## 5. '{명사}+{명사}' 쓰지 않기
+## 3. Speak positively
 
-한자어 명사를 겹쳐 쓰면 관공서 문서가 된다. 동사로 풀어쓴다.
-풀기 어려우면 `{명사}가/를 {동사}해서` 형태로 변환한다.
+Don't end with "can't / don't have / impossible"; say **how to make it work**.
+This rule matters most in error messages — the moment you're blocked is the one people remember most (peak-end).
 
 | X | O |
 |---|---|
-| 계좌 개설 완료 | 계좌를 만들었어요 |
-| 본인 인증 필요 | 본인인지 확인이 필요해요 |
-| 조회 결과 없음 | 검색 결과가 없어요. 다른 단어로 찾아볼까요? |
-| 송금 한도 초과 | 한도보다 큰 금액이에요. 100만 원까지 보낼 수 있어요 |
+| 잔액이 부족해서 송금할 수 없어요 ("Can't send: insufficient balance") | 10,000원을 더 채우면 보낼 수 있어요 ("Add ₩10,000 more and you can send it") |
+| 아직 사용할 수 없는 기능이에요 ("This feature isn't available yet") | 곧 만나볼 수 있어요. 준비 중이에요 ("Coming soon. We're getting it ready") |
+| 잘못된 비밀번호입니다 ("Incorrect password") | 비밀번호가 달라요. 다시 확인해 주세요 ("The password doesn't match. Please check it again") |
+| 네트워크 에러 발생 ("Network error occurred") | 잠시 연결이 어려워요. 조금 뒤에 다시 시도해 주세요 ("We're having trouble connecting. Please try again in a moment") |
 
-## CTA 버튼 라벨
+**Dialog button rule**: the left (secondary) button is **"닫기" (Close)**. "취소" (Cancel) has a negative nuance, so don't use it.
+The right (primary) button states the action as-is: "삭제하기" (Delete), "보내기" (Send), "나가기" (Leave).
 
-- 누르면 무슨 일이 일어나는지 라벨만 보고 알 수 있어야 한다 (다크패턴 방지 정책의 필수 항목).
-- "확인", "OK", "예" 같은 무색무취 라벨 대신 **"가입하기", "삭제하기", "1,000원 보내기"**처럼 행동/결과를 쓴다.
-- 금액·수량이 정해져 있으면 라벨에 포함하면 더 좋다: "3개 담기", "₩12,000 결제하기".
+## 4. Casual honorifics — over-politeness is impolite
 
-## 상황별 템플릿
+Keep the honorific register, but strip out excessive deference.
 
-| 상황 | 형태 | 예시 |
+| X | O |
+|---|---|
+| 확인하시겠어요? / 진행하시겠습니까? (overly deferential "Would you care to confirm / proceed?") | 확인할까요? / 진행할까요? ("Shall we confirm / proceed?") |
+| 잠시만 기다려 주시기 바랍니다 ("We kindly request that you wait a moment") | 잠시만 기다려 주세요 ("Please wait a moment") |
+| 고객님께 안내드립니다 ("We hereby inform our valued customer") | ○○님에게 알려드려요 ("Letting you know, ○○") |
+| 계신, 여쭤볼게요 (honorific-heavy "residing", "may we humbly ask") | 있는, 확인할게요 (plain "in", "we'll check") |
+
+## 5. Don't write '{noun}+{noun}'
+
+Stacking Sino-Korean nouns makes copy read like a government document. Unpack it into verbs.
+If it's hard to unpack, convert it to the form `{noun}가/를 {verb}해서`.
+
+| X | O |
+|---|---|
+| 계좌 개설 완료 ("Account opening complete") | 계좌를 만들었어요 ("Your account is ready") |
+| 본인 인증 필요 ("Identity verification required") | 본인인지 확인이 필요해요 ("We need to check it's you") |
+| 조회 결과 없음 ("No query results") | 검색 결과가 없어요. 다른 단어로 찾아볼까요? ("No results. Try a different word?") |
+| 송금 한도 초과 ("Transfer limit exceeded") | 한도보다 큰 금액이에요. 100만 원까지 보낼 수 있어요 ("That's over your limit. You can send up to ₩1,000,000") |
+
+## CTA button labels
+
+- The label alone must tell you what happens when you press it (a required item of the anti-dark-pattern policy).
+- Instead of bland labels like "확인" (OK), "OK", or "예" (Yes), write the action/result, like **"가입하기" (Sign up), "삭제하기" (Delete), "1,000원 보내기" (Send ₩1,000)**.
+- If the amount or quantity is fixed, it's even better to include it in the label: "3개 담기" (Add 3 to cart), "₩12,000 결제하기" (Pay ₩12,000).
+
+## Templates by situation
+
+| Situation | Form | Example |
 |---|---|---|
-| 빈 상태 | 상황 + 다음 행동 | "아직 주문한 내역이 없어요" + "첫 주문을 하면 여기에 나타나요" |
-| 성공 토스트 | 한 일 그대로 | "링크를 복사했어요" |
-| 파괴적 액션 확인 | 결과 고지 + 행동 버튼 | "메모 3개를 삭제할까요? 삭제하면 되돌릴 수 없어요" [닫기] [삭제하기] |
-| 입력 도움말 | 형식 안내 | "8자 이상, 숫자를 포함해 주세요" |
-| 로딩(장시간) | 무엇을 하는 중인지 | "결제를 확인하고 있어요…" |
+| Empty state | Situation + next action | "아직 주문한 내역이 없어요" ("You haven't ordered anything yet") + "첫 주문을 하면 여기에 나타나요" ("Your first order will show up here") |
+| Success toast | Say exactly what was done | "링크를 복사했어요" ("Copied the link") |
+| Destructive action confirmation | State the consequence + action button | "메모 3개를 삭제할까요? 삭제하면 되돌릴 수 없어요" ("Delete 3 notes? This can't be undone") [닫기 Close] [삭제하기 Delete] |
+| Input help | Explain the format | "8자 이상, 숫자를 포함해 주세요" ("At least 8 characters, including a number") |
+| Loading (long) | What it's doing | "결제를 확인하고 있어요…" ("Checking your payment…") |
 
-## 셀프 체크
+## Self-check
 
-문구를 쓴 뒤 이 네 가지를 순서대로 확인한다:
+After writing copy, check these four things in order:
 
-1. 해요체인가?
-2. '~었/되/시겠' 없는가?
-3. 부정형으로 끝나는 문장이 있다면, "어떻게 하면 되는지"로 바꿀 수 있는가?
-4. 명사만 나열된 라벨이 있는가? (있다면 동사로)
+1. Is it haeyo-che?
+2. Is it free of '~었/되/시겠' forms?
+3. If any sentence ends negatively, can you turn it into "how to make it work"?
+4. Is there any label that's just a list of nouns? (If so, use a verb)

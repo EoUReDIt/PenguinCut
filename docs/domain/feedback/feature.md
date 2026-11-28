@@ -1,35 +1,37 @@
-# Feedback 도메인 기능 명세 (Feature Specifications)
+# Feedback Domain Feature Specifications
 
-## 1. 유스케이스 목록
+## 1. Use cases
 
-| 유스케이스 ID | 기능명 | 주요 주체 | 설명 |
+| Use case ID | Feature | Primary actor | Description |
 | :--- | :--- | :--- | :--- |
-| **UC-FB-01** | 피드백 목록 조회 | 누구나 | 카테고리별 필터링, 최신순/공감순 정렬 및 상태 뱃지 목록 조회 |
-| **UC-FB-02** | 피드백 등록 | 누구나(게스트/회원) | 제목, 본문, 카테고리, 닉네임, 비공개 여부를 지정하여 의견 등록 |
-| **UC-FB-03** | 공감(나도 필요해요) 투표 | 누구나 | 원하는 기능 제안이나 공감되는 불편 사항에 추천 1회 투표 |
-| **UC-FB-04** | 상태 변경 및 공식 답변 | 관리자 | 접수된 의견의 상태 전이(`접수`→`검토`→`개발`→`반영`) 및 팀 답변 등록 |
-| **UC-FB-05** | 비공개 피드백 열람 보호 | 시스템 | 비공개 글은 작성자 및 관리자에게만 노출되고 일반 사용자에게 마스킹 |
-| **UC-FB-06** | 게시글 삭제 | 관리자 / 작성자 | 부적절한 글 삭제 또는 본인 글 삭제 |
+| **UC-FB-01** | List feedback | Anyone | Filter by category, sort by newest/most upvoted, and list with status badges |
+| **UC-FB-02** | Submit feedback | Anyone (guest/member) | Submit with a title, body, category, nickname, and private flag |
+| **UC-FB-03** | Upvote ("I need this too") | Anyone | Vote once for a desired feature suggestion or a relatable pain point |
+| **UC-FB-04** | Status change and official reply | Admin | Transition a submission's status (`Received` → `Reviewing` → `In development` → `Shipped`) and post a team reply |
+| **UC-FB-05** | Private feedback protection | System | Private posts are shown only to the author and admins and masked for everyone else |
+| **UC-FB-06** | Delete post | Admin / author | Delete inappropriate posts or one's own post |
 
 ---
 
-## 2. 세부 사용자 시나리오
+## 2. Detailed user scenarios
 
-### 시나리오 1: 새로운 기능 제안 등록
-1. 사용자가 상단 메뉴, 사이드바, 또는 화면 우측 하단의 플로팅 피드백 버튼(FAB)을 클릭한다.
-2. `FeedbackWriteModal`이 화면에 뜬다.
-3. 카테고리로 **💡 기능 제안**을 선택한다.
-4. 제목(예: "워런 버핏 외에 피터 린치 PEG 기준 정렬 기능이 있으면 좋겠어요")과 내용을 입력한다.
-5. (비로그인 상태인 경우) 사용할 닉네임을 입력한다.
-6. [의견 남기기]를 누르면 `POST /api/feedback`을 호출하고, 토스트 안내("소중한 의견을 남겨주셔서 감사해요!")와 함께 목록 상단에 새 피드백이 추가된다.
+UI text in the product is Korean; quoted labels are given in Korean with an English translation.
 
-### 시나리오 2: "나도 필요해요" 공감 투표
-1. 사용자가 피드백 목록을 보다가 마음에 드는 기능 제안 카드를 발견한다.
-2. 카드의 `💡 나도 필요해요 (3)` 버튼을 클릭한다.
-3. 즉시 버튼이 파란색(`text-[#3182f6]`, `bg-blue-50`)으로 활성화되며 카운트가 `4`로 0.1초 내 즉각 반영된다 (낙관적 UI 업데이트).
-4. `POST /api/feedback/[id]/like`가 서버에 비동기 전달되어 영구 반영된다.
+### Scenario 1: Submit a new feature suggestion
+1. The user clicks the top menu, the sidebar, or the floating feedback button (FAB) at the bottom right of the screen.
+2. The `FeedbackWriteModal` opens.
+3. The user selects **💡 기능 제안 (Feature suggestion)** as the category.
+4. The user enters a title (e.g. "워런 버핏 외에 피터 린치 PEG 기준 정렬 기능이 있으면 좋겠어요" — "I'd love a sort by Peter Lynch's PEG, not just Warren Buffett's criteria") and content.
+5. (If not logged in) the user enters a nickname.
+6. Pressing [의견 남기기 (Leave feedback)] calls `POST /api/feedback`, shows a toast ("소중한 의견을 남겨주셔서 감사해요!" — "Thanks for sharing your valuable feedback!"), and adds the new feedback to the top of the list.
 
-### 시나리오 3: 관리자 검토 및 답변
-1. 관리자로 로그인한 사용자는 각 카드 하단에 노출되는 `[상태 변경 및 답변]` 버튼을 클릭한다.
-2. 상태를 `개발하고 있어요`로 변경하고, 공식 답변(예: "제안해주신 PEG 기준 정렬 필터는 다음 주 정기 업데이트에 반영될 예정이에요.")을 입력한다.
-3. [답변 등록하기]를 누르면 `PATCH /api/feedback/[id]/admin`이 호출되어 카드의 상태 뱃지가 파란색 `개발하고 있어요`로 바뀌고 관리자 답변 말풍선이 렌더링된다.
+### Scenario 2: "I need this too" upvote
+1. While browsing the feedback list, the user finds a feature suggestion card they like.
+2. They click the card's `💡 나도 필요해요 (3)` ("I need this too (3)") button.
+3. The button immediately turns blue (`text-[#3182f6]`, `bg-blue-50`) and the count changes to `4` within 0.1 seconds (optimistic UI update).
+4. `POST /api/feedback/[id]/like` is sent to the server asynchronously and persisted.
+
+### Scenario 3: Admin review and reply
+1. A user logged in as an admin clicks the `[상태 변경 및 답변]` ("Change status & reply") button shown at the bottom of each card.
+2. They change the status to `개발하고 있어요` ("We're building it") and enter an official reply (e.g. "제안해주신 PEG 기준 정렬 필터는 다음 주 정기 업데이트에 반영될 예정이에요." — "The PEG-based sort filter you suggested will ship in next week's regular update.").
+3. Pressing [답변 등록하기 (Post reply)] calls `PATCH /api/feedback/[id]/admin`; the card's status badge changes to a blue `개발하고 있어요` and the admin reply bubble is rendered.

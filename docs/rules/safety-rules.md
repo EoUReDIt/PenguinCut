@@ -1,42 +1,41 @@
-# 시스템 운영 및 안전 규칙 🛡️
+# System Operation & Safety Rules 🛡️
 
-> **방침**: 본 프로젝트는 자동매매(주문 발주)를 일체 수행하지 않는 **순수 13인 거장 심층 분석 보고서 및 스크리닝 전용 시스템**입니다.
-
----
-
-## 1. 매매 기능 원천 배제 (No Trading Policy)
-
-- 브로커 연동, 주문 발주, 그리드 매매 로직은 코드베이스에서 완전히 배제되어 있습니다.
-- 스케줄러 및 API는 오직 시장 데이터 수집, AI 분석, 보고서 생성, DB 영속화만을 수행합니다.
+> **Policy**: This project performs no automated trading (order placement) whatsoever. It is a **pure 13-guru in-depth analysis report and screening system**.
 
 ---
 
-## 2. 외부 데이터 수집 보호 (Rate Limits & Resilience)
+## 1. Trading features excluded at the source (No Trading Policy)
 
-- **Toss WTS 비공개 API**: 종목 스크리닝 및 로고/한글명 조회 시 과도한 요청 방지 및 세션 TTL 준수
-- **DataRoma 크롤러**: 타임아웃 및 네트워크 장애 시 조용히 실패 처리하고 파이프라인 중단 없이 통과
-- **Yahoo Finance / SEC**: 데이터 수집 실패 시 기본값 폴백으로 보고서 생성 파이프라인 완주 보장
-
----
-
-## 3. AI Gateway 및 LLM 키 보호
-
-- **키 및 모델 로테이션**: 429, 500, 503 에러 발생 시 즉시 다음 키 또는 하위 모델로 자동 전환
-- **타임아웃 보호**: 스트리밍 첫 토큰 20초, 청크 간 20초 타임아웃으로 먹통(Hang) 방지
-- **프롬프트 버전 관리**: `REPORT_PROMPT_VERSION`을 통해 분석 품질 및 스키마 일관성 추적
+- Broker integrations, order placement, and grid-trading logic are completely excluded from the codebase.
+- The scheduler and API only collect market data, run AI analysis, generate reports, and persist them to the DB.
 
 ---
 
-## 4. 알림 필수 항목
+## 2. Protecting external data collection (rate limits & resilience)
 
-다음 이벤트는 반드시 Discord 웹훅으로 알림:
+- **Toss WTS private API**: avoid excessive requests when screening stocks and looking up logos/Korean names, and respect the session TTL
+- **DataRoma crawler**: on timeouts or network failures, fail quietly and let the pipeline continue without stopping
+- **Yahoo Finance / SEC**: when data collection fails, fall back to default values so the report pipeline always completes
 
-- 일일 파이프라인 완료 (스크리닝 종목 수, 13인 거장 리포트 생성 수)
-- 에러 발생 (모든 ERROR 이상 레벨, `error_logs` DB 및 Discord 알림)
-- AI 모델 풀 전면 소진 (CRITICAL)
+---
+
+## 3. AI Gateway & LLM key protection
+
+- **Key and model rotation**: on 429, 500, or 503 errors, switch immediately to the next key or a lower-tier model
+- **Timeout protection**: 20-second timeout for the first streaming token and 20 seconds between chunks to prevent hangs
+- **Prompt versioning**: track analysis quality and schema consistency via `REPORT_PROMPT_VERSION`
+
+---
+
+## 4. Mandatory alerts
+
+The following events must always be sent to the Discord webhook:
+
+- Daily pipeline completion (number of screened stocks, number of 13-guru reports generated)
+- Errors (every level of ERROR and above, to the `error_logs` DB and Discord)
+- Full exhaustion of the AI model pool (CRITICAL)
 
 ```python
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
-# 설정되어 있지 않으면 콘솔 로그로 기록
+# If not set, log to the console instead
 ```
-

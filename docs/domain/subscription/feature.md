@@ -1,73 +1,74 @@
-# Subscription & Auth 기능 명세 (feature.md)
+# Subscription & Auth Feature Specifications (feature.md)
 
-## 1. 회원 인증 (Supabase Auth)
-- **구글 간편 로그인**: 구글 계정을 통한 원클릭 로그인.
-- **이메일 매직링크 / OTP**: 이메일 인증 로그인.
-- **프로필 동기화**: 로그인 성공 시 `user_profiles`에 정보가 자동 생성/업데이트되고 기본 Free 구독 정보가 부여됨.
+UI copy in the product is Korean; quoted copy below is given in Korean with an English translation.
+
+## 1. Member authentication (Supabase Auth)
+- **Google sign-in**: one-click login with a Google account.
+- **Email magic link / OTP**: email-verified login.
+- **Profile sync**: on successful login, `user_profiles` is created/updated automatically and a default Free subscription is assigned.
 
 ---
 
-## 2. 요금제 및 멤버십 혜택
- 
-| 구분 | 비로그인 / 일반 Free | 24시간 Welcome Trial (가입 당일) | Pro 멤버십 (월 2,900원 / 연 29,000원) |
+## 2. Plans and membership benefits
+
+| | Not logged in / regular Free | 24-hour Welcome Trial (sign-up day) | Pro membership (₩2,900/month / ₩29,000/year) |
 | :--- | :--- | :--- | :--- |
-| **13인 거장 AI 가치평가** | 전체 열람 가능 (과거 1개월 이전) | **최신 실시간 보고서 포함 전체 열람** | **최신 실시간 보고서 포함 무제한 열람** |
-| **SEC 공시 데이터팩** | 과거 아카이브 전체 열람 | **최신 공시 분석 전체 열람** | **최신 공시 분석 전체 열람** |
-| **실시간 스크리너** | 이용 가능 | 이용 가능 | 이용 가능 |
-| **디폴트 조회 일자** | **1개월 전(과거) 최신 발행일** | **가장 최신(오늘/최근) 발행일** | **가장 최신(오늘/최근) 발행일** |
-| **최근 1개월 보고서** | **열람 잠금 (로그인/업그레이드 유도)** | **24시간 동안 제한 없이 전체 열람** | **제한 없이 실시간 전체 열람** |
-| **상태 표시** | 일반 상태 / 로그인 버튼 | `24H TRIAL (잔여 N시간)` | `PRO MEMBER` 배지 |
+| **13-guru AI valuation** | Full access (older than 1 month) | **Full access, including the latest real-time reports** | **Unlimited access, including the latest real-time reports** |
+| **SEC filing datapack** | Full access to the past archive | **Full access to the latest filing analysis** | **Full access to the latest filing analysis** |
+| **Real-time screener** | Available | Available | Available |
+| **Default report date** | **Latest publication date from 1 month ago (past)** | **Most recent (today/latest) publication date** | **Most recent (today/latest) publication date** |
+| **Reports from the last month** | **Locked (prompt to log in/upgrade)** | **Unrestricted full access for 24 hours** | **Unrestricted real-time full access** |
+| **Status display** | Normal state / login button | `24H TRIAL (N hours left)` | `PRO MEMBER` badge |
 
 ---
 
-## 3. 리포트 날짜 선택 및 권한 제어 유스케이스
+## 3. Use cases: report date selection and permission control
 
-### UC-1: 비로그인 사용자가 최신 리포트/잠금 콘텐츠 클릭 시
-1. 비로그인 유저가 카탈로그나 주식 상세에서 최신 리포트 날짜나 잠금 카드를 클릭한다.
-2. 유료 결제 모달이 아닌 **"로그인하고 24시간 무료로 보기" 웰컴 모달**이 오픈된다.
-   - 문구: "회원가입 시 24시간 동안 모든 최신 13인 거장 AI 리서치 보고서를 무료로 열람하실 수 있어요."
-   - 버튼: `Google로 계속하기` (간편 로그인 유도)
-   - 버튼 2: `과거 무료 보고서 먼저 둘러보기` (닫기)
+### UC-1: A non-logged-in user clicks a recent report / locked content
+1. A non-logged-in user clicks a recent report date or a locked card in the catalog or stock detail page.
+2. Instead of a paywall modal, the **"Log in and view free for 24 hours" welcome modal** opens.
+   - Copy: "회원가입 시 24시간 동안 모든 최신 13인 거장 AI 리서치 보고서를 무료로 열람하실 수 있어요." ("Sign up and read every latest 13-guru AI research report free for 24 hours.")
+   - Button: `Google로 계속하기` ("Continue with Google" — prompts quick login)
+   - Button 2: `과거 무료 보고서 먼저 둘러보기` ("Browse past free reports first" — closes)
 
-### UC-2: 신규 가입 유저의 24시간 무료 체험 유스케이스
-1. 가입 성공 시점(`created_at`)부터 24시간 동안 `isWelcomeTrialActive = true`로 판정된다.
-2. 헤더 및 리포트 상단에 `🎁 24시간 무료 체험 중` 배지와 잔여 시간(예: "18시간 남음")이 표시된다.
-3. 최신 리포트와 최근 1개월 보고서가 잠금 없이 즉시 열람되며, 디폴트 날짜도 최신 발행일로 자동 지정된다.
-4. 리포트 본문 상단에 토스 스타일의 따뜻한 안내 배너 노출:
-   - "첫 방문 선물! 24시간 동안 모든 최신 거장 리포트를 마음껏 열람하실 수 있어요."
+### UC-2: 24-hour free trial for a newly signed-up user
+1. For 24 hours from sign-up (`created_at`), `isWelcomeTrialActive = true`.
+2. The header and the top of reports show a `🎁 24시간 무료 체험 중` ("24-hour free trial active") badge and the remaining time (e.g. "18시간 남음" — "18 hours left").
+3. The latest reports and the last month's reports open immediately without locks, and the default date is set to the latest publication date.
+4. A warm Toss-style notice banner is shown above the report body:
+   - "첫 방문 선물! 24시간 동안 모든 최신 거장 리포트를 마음껏 열람하실 수 있어요." ("A gift for your first visit! Read all the latest guru reports as much as you like for 24 hours.")
 
-### UC-3: 24시간 체험 만료 후 (일반 Free 유저) 최신 리포트 클릭 시
-1. 가입 후 24시간이 경과한 유저는 일반 Free 티어로 전환된다.
-2. 최근 30일 이내 날짜를 클릭하면 **"체험 종료 및 Pro 업그레이드" 안내 모달**이 오픈된다.
-   - 문구: "어제 무료 체험은 어떠셨나요? 매일 실시간으로 업데이트되는 13인 거장 AI 리포트를 계속 받아보시려면 Pro로 시작해보세요."
-   - 버튼: `Pro 시작하기 (월 2,900원 / 하루 96원)`
+### UC-3: After the 24-hour trial expires (regular Free user) clicking a recent report
+1. A user 24 hours past sign-up is switched to the regular Free tier.
+2. Clicking a date within the last 30 days opens the **"Trial ended — upgrade to Pro" modal**.
+   - Copy: "어제 무료 체험은 어떠셨나요? 매일 실시간으로 업데이트되는 13인 거장 AI 리포트를 계속 받아보시려면 Pro로 시작해보세요." ("How was your free trial yesterday? To keep getting the 13-guru AI reports updated in real time every day, start Pro.")
+   - Button: `Pro 시작하기 (월 2,900원 / 하루 96원)` ("Start Pro (₩2,900/month — ₩96/day)")
 
 ---
 
-## 4. 결제 및 구독 라이프사이클 (PortOne V2)
+## 4. Payment and subscription lifecycle (PortOne V2)
 
-### UC-3: 결제 플랜 선택 및 서버 결제 검증 (confirm)
-1. 사용자가 요금제 모달에서 플랜을 선택한다:
-   - **월간 정기 플랜 (2,900원/월)**: 신용카드 등록(빌링키 발급) 방식으로 포트원 결제창 연동.
-   - **연간 플랜 (29,000원/연, 2개월 무료)**: 카드 정기 결제 또는 단건 결제.
-2. 결제창 승인 완료 시:
-   - 클라이언트는 결제 식별자(`paymentId` / `billingKey`)를 `POST /api/billing/confirm`으로 전송.
-   - 서버가 포트원 V2 REST API를 직접 호출하여 실제 결제 여부(`status === 'PAID'`) 및 금액 위변조를 검증.
-   - 서버에서 `subscriptions` (`tier = 'pro'`, `current_period_end`) 및 `payment_transactions` (`amount`, `card_last4`, `receipt_url`) 테이블을 트랜잭션으로 안전하게 기록.
-   - 클라이언트 상태가 즉시 Pro로 전환되어 최근 1개월 보고서가 잠금 해제됨.
+### UC-3: Plan selection and server-side payment verification (confirm)
+1. The user picks a plan in the pricing modal:
+   - **Monthly recurring plan (₩2,900/month)**: card registration (billing key issuance) through the PortOne payment window.
+   - **Yearly plan (₩29,000/year, 2 months free)**: recurring card billing or a one-off payment.
+2. When the payment window approves:
+   - The client sends the payment identifier (`paymentId` / `billingKey`) to `POST /api/billing/confirm`.
+   - The server calls the PortOne V2 REST API directly to verify the payment actually happened (`status === 'PAID'`) and that the amount was not tampered with.
+   - The server records the `subscriptions` (`tier = 'pro'`, `current_period_end`) and `payment_transactions` (`amount`, `card_last4`, `receipt_url`) tables safely in a transaction.
+   - The client state switches to Pro immediately and the last month's reports are unlocked.
 
-### UC-4: 구독 해지 및 일할 계산 부분 환불 (cancel)
-1. Pro 사용자가 멤버십 관리(`/account`)에서 "구독 해지"를 클릭하면, 확인 모달에서 일할 계산 결과(이용 일수, 공제 금액, 환불 예상액 또는 이용 종료일)를 안내한다.
-2. 확정 시 클라이언트는 `POST /api/billing/cancel`을 호출하고, 서버가 DB의 실제 결제 내역을 바탕으로 일할 계산을 수행한다.
-   - **결제 후 7일 이내**: `POST /payments/{paymentId}/cancel` 부분 취소 API 호출 (이용한 일수분 공제 후 잔여액 환불) → 구독 즉시 만료(`tier = 'free'`, `status = 'expired'`), 결제 내역 `partial_refunded` (전액 시 `refunded`)로 갱신.
-   - **7일 초과**: `DELETE /billing-keys/{billingKey}`로 다음 주기 자동결제 차단 → `status = 'canceled'`, `current_period_end`까지 Pro 유지.
-3. 포트원 호출이 실패하면 DB 상태를 바꾸지 않고 에러 토스트를 보여준다.
-4. `PORTONE_API_SECRET` 미설정 또는 테스트 결제 ID(`_test_`)이면 서버는 시뮬레이션 성공으로 응답한다.
+### UC-4: Subscription cancellation and prorated partial refund (cancel)
+1. When a Pro user clicks "Cancel subscription" in membership management (`/account`), a confirmation modal shows the proration result (days used, deduction, estimated refund, or end-of-service date).
+2. On confirmation the client calls `POST /api/billing/cancel`, and the server computes the proration from the actual payment records in the DB.
+   - **Within 7 days of payment**: call the partial-cancel API `POST /payments/{paymentId}/cancel` (refund the remainder after deducting the days used) → expire the subscription immediately (`tier = 'free'`, `status = 'expired'`) and update the payment record to `partial_refunded` (`refunded` if the full amount).
+   - **After 7 days**: block the next cycle's automatic payment with `DELETE /billing-keys/{billingKey}` → `status = 'canceled'`, Pro kept until `current_period_end`.
+3. If the PortOne call fails, the DB state is left unchanged and an error toast is shown.
+4. If `PORTONE_API_SECRET` is not set or the payment ID is a test ID (`_test_`), the server responds with a simulated success.
 
-### UC-5: 멤버십 관리 화면 (`/account`)
-- 진입: 헤더의 `PRO MEMBER` / `TRIAL MEMBER` 검정 배지, 또는 프로필 드롭다운의 "멤버십 관리".
-- **Pro**: 플랜(월/연), 상태(이용 중/해지 예약됨), 남은 일수, 다음 결제일 또는 이용 종료일, 결제 수단(카드 끝 4자리), 결제 내역(일자·플랜·금액·상태·영수증), 해지 버튼.
-- **Trial**: 체험 남은 시간 + "PRO 시작하기" CTA.
-- **Free**: Free 안내 + "PRO 시작하기" CTA, 과거 결제 내역이 있으면 표시.
-- 비로그인: 로그인 유도.
-
+### UC-5: Membership management screen (`/account`)
+- Entry: the black `PRO MEMBER` / `TRIAL MEMBER` badge in the header, or "Membership management" in the profile dropdown.
+- **Pro**: plan (monthly/yearly), status (active / cancellation scheduled), days remaining, next payment date or end-of-service date, payment method (last 4 card digits), payment history (date, plan, amount, status, receipt), cancel button.
+- **Trial**: remaining trial time + "Start PRO" CTA.
+- **Free**: Free notice + "Start PRO" CTA; shows past payment history if any.
+- Not logged in: login prompt.
