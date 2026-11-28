@@ -10,7 +10,7 @@ _Last updated: 2026-11-28._
 - English translation of the docs and a Coolify deployment guide: PR #1 (`claude/bold-ptolemy-nnkv97`).
 - Proposal workflow and index: PR #2 (`claude/proposal-workflow`).
 - Proposals 0001–0012 opened as docs-only PRs #3–#14 (one branch each, `claude/proposal-*`). See `docs/proposals/README.md`.
-- Baseline and changelog: the `claude/changelog-baseline` PR.
+- Baseline and changelog: PR #15 (`claude/changelog-baseline`). Merge it together with #2.
 
 ### In progress / next
 - **Nothing is implemented yet.** All proposals are `Proposed` and waiting for a human decision.
