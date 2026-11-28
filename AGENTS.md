@@ -36,19 +36,21 @@ When the user asks to implement, fix, or modify code (anything other than a read
    If it exits with a rebase conflict (exit code 2), run `git rebase main`, resolve conflicts, re-run verification checks, and re-run `scripts/worktree-finish.ps1`.
 5. Keep the primary `main` checkout clean so parallel worktrees merge without blocking.
 
-## Proposal Workflow (Doc → PR → Proposal → Implementation → Update Doc → Close → PR)
+## Agent Workflow (read this first)
 
-Larger changes, research, and anything a human may want to cancel start as a proposal document in `docs/proposals/`. The full rules and the index of open proposals are in [`docs/proposals/README.md`](docs/proposals/README.md). **Read that index before starting feature work** — your task may already be planned there.
+**New agent → `AGENTS.md` → `HANDOFF.md` (old agent) → Doc →** …
 
-1. **Doc**: copy `docs/proposals/TEMPLATE.md` to `docs/proposals/NNNN-<slug>.md` and fill in the current behavior (with file paths) and an implementation plan. `Status: Draft`.
-2. **PR**: open a docs-only `[Proposal]` PR. `Status: Proposed`.
-3. **Proposal**: review it, and record the decision in the doc. `Accepted`, `Rejected` or `Deferred`.
-4. **Implementation**: only for `Accepted` proposals. Work on a new branch and run the verification commands above. `In progress`.
-5. **Update Doc**: fill in **Implementation notes** (changes, deviations, verification output) and the index row. `Implemented`.
-6. **Close**: close the proposal PR with a link to the implementation.
-7. **PR**: open the implementation PR (code + updated doc). A human merges it.
+- **With PR access:** Doc → PR → Proposal → Implementation → Update Doc → Update CHANGELOG → Update `HANDOFF.md` → Close PR
+- **Without PR access:** Doc → Implementation → Update Doc → Update CHANGELOG → Update `HANDOFF.md`
 
-**No PR access?** The doc is the source of truth, so do steps 1, 4 and 5 by editing files only, then hand off a branch or a `git format-patch`. Maintainers do steps 2, 6 and 7. Never run `scripts/worktree-finish.ps1` (which pushes `main` and deploys) for a proposal that is not `Accepted`.
+| File | Read it for |
+|---|---|
+| `AGENTS.md` (this file) | Where everything lives, verification commands, guardrails |
+| [`HANDOFF.md`](HANDOFF.md) | What the previous agent did, what's left, gotchas. **Update it before you stop.** |
+| [`docs/proposals/README.md`](docs/proposals/README.md) | Step-by-step workflow, the proposal template, and the index of planned work. Your task may already be planned there. |
+| `docs/changelog/CHANGELOG.md` + `BASELINE.md` | What changed since the original app, and the baseline behavior to check for regressions |
+
+The proposal doc and `HANDOFF.md` are the source of truth, so any agent can contribute without GitHub rights. Never run `scripts/worktree-finish.ps1` (which pushes `main` and deploys) for work whose proposal is not `Accepted`.
 
 ## Hard Guardrails
 

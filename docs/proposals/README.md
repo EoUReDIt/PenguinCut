@@ -6,29 +6,37 @@ how humans review it, but **you can follow the whole workflow even without
 permission to open or close PRs**: edit the document and hand off a branch or
 a patch.
 
-## Workflow: Doc → PR → Proposal → Implementation → Update Doc → Close → PR
+## Workflow
 
-| # | Step | What you do | Doc `Status` after |
+```
+new agent ─► AGENTS.md ─► HANDOFF.md (what the previous agent left) ─► Doc
+   ├─ with PR access:    ─► PR ─► Proposal ─► Implementation ─► Update Doc ─► Update CHANGELOG ─► Update HANDOFF.md ─► Close PR
+   └─ without PR access: ─► Implementation ─► Update Doc ─► Update CHANGELOG ─► Update HANDOFF.md
+```
+
+| # | Step | What you do | PR access needed? |
 |---|---|---|---|
-| 1 | **Doc** | Copy [`TEMPLATE.md`](TEMPLATE.md) to `NNNN-short-slug.md` (next free number). Fill in Summary, Current behavior (with file paths), and Implementation plan. Add a row to the index below. | `Draft` |
-| 2 | **PR** | Open a docs-only **proposal PR** from `claude/proposal-<slug>` (or `proposal/<slug>`), titled `[Proposal] <title>`. Put the PR link in the doc header. | `Proposed` |
-| 3 | **Proposal** | Review and discuss. Record the outcome and the date in the doc's **Decision** section. | `Accepted`, `Rejected` or `Deferred` |
-| 4 | **Implementation** | Only for `Accepted` proposals. Work on a new branch (`feat/NNNN-<slug>`, `fix/...`) and follow the plan. Run the service's verification commands from [`AGENTS.md`](../../AGENTS.md). | `In progress` |
-| 5 | **Update Doc** | Fill in **Implementation notes**: what changed, where you deviated from the plan, verification output, and follow-ups. Update the index row. | `Implemented` |
-| 6 | **Close** | Close the proposal PR with a comment that links the implementation branch or PR. Without PR access, the doc's `Implemented` status is the closure. | — |
-| 7 | **PR** | Open the **implementation PR** with the code and the updated doc. A human merges it, because merging to `main` auto-deploys. | `Done` after merge |
+| 0a | **AGENTS.md** | Read [`AGENTS.md`](../../AGENTS.md). It explains where everything lives: services, verification commands, rules, context pointers. | No |
+| 0b | **Old agent** | Read [`HANDOFF.md`](../../HANDOFF.md): what the previous agent finished, left half-done, or found broken. Continue from there. | No |
+| 1 | **Doc** | Find the proposal in the index below, or copy [`TEMPLATE.md`](TEMPLATE.md) to `NNNN-short-slug.md` and add an index row. `Status: Draft`. | No |
+| 2 | **PR** | Open a docs-only `[Proposal]` PR. Link it in the doc header. `Status: Proposed`. | **Yes** (skip otherwise) |
+| 3 | **Proposal** | A human reviews it. Record the outcome in the doc's **Decision** section: `Accepted`, `Rejected` or `Deferred`. | **Yes** (skip otherwise) |
+| 4 | **Implementation** | Branch `feat/NNNN-<slug>` (or `fix/…`). Follow the plan. Run the service's verification commands from `AGENTS.md`. `Status: In progress`. | No |
+| 5 | **Update Doc** | Fill in **Implementation notes**: what changed, deviations from the plan, verification output, follow-ups. Update the index row. `Status: Implemented`. | No |
+| 6 | **Update CHANGELOG** | Add an entry to [`docs/changelog/CHANGELOG.md`](../changelog/CHANGELOG.md). If the change alters any number or behavior in [`BASELINE.md`](../changelog/BASELINE.md), update the baseline in the same commit and say so in the entry. That is how regressions are told apart from intended changes. | No |
+| 7 | **Update HANDOFF.md** | Rewrite the "Current state" section of `HANDOFF.md` for the next agent: what you did, what's left, gotchas, branch names. | No |
+| 8 | **Close PR** | Close the proposal PR with a link to the implementation PR, then open the implementation PR (code + doc + changelog + handoff). A human merges it, because merging to `main` auto-deploys. | **Yes** (otherwise hand off the branch or a `git format-patch`) |
 
 Rejected or deferred proposals stay in the folder with their reason recorded,
 so nobody re-proposes them without new information.
 
-### Contributing without PR access
+### Without PR access
 
-AI builders and contributors who cannot create, comment on, or close PRs:
+You start at **Doc** and skip PR, Proposal and Close:
+**Doc → Implementation → Update Doc → Update CHANGELOG → Update HANDOFF.md**.
 
-1. Read the index below. Pick a proposal whose status is `Accepted`, or write a new one (step 1).
-2. Do steps 4–5 entirely in the doc and the code: set `Status`, fill in **Implementation notes**, and update the index row.
-3. Hand off the branch name, a `git format-patch`, or a fork. A maintainer does steps 2, 6 and 7 for you.
-4. Never push to `main` for a proposal that is not `Accepted`.
+- Prefer proposals whose status is already `Accepted`. If you implement one that is only `Proposed`, say so plainly in `HANDOFF.md` and the changelog entry, so a human can still reject it.
+- Never push to `main` (it deploys). Leave your work on a branch, or as a patch, and name it in `HANDOFF.md`.
 
 ### Rules
 
@@ -39,17 +47,17 @@ AI builders and contributors who cannot create, comment on, or close PRs:
 
 ## Index
 
-| # | Proposal | Area | Status | Proposal branch |
+| # | Proposal | Area | Status | Proposal PR |
 |---|---|---|---|---|
-| 0001 | [Local Ollama provider](0001-local-ollama-provider.md) | video | Proposed | `claude/proposal-local-ollama` |
-| 0002 | [Hosted gateway toggle & configurable endpoints](0002-hosted-gateway-toggle.md) | video, chat, game | Proposed | `claude/proposal-gateway-toggle` |
-| 0003 | [Direct API keys (BYOK without the upstream gateway)](0003-direct-api-keys.md) | video, gateway | Proposed | `claude/proposal-direct-api-keys` |
-| 0004 | [Hugging Face analyzer: keep, replace or remove](0004-hf-analyzer-research.md) | analyzer, video | Proposed (research) | `claude/proposal-hf-analyzer` |
-| 0005 | [How the highlight cuts work (deep dive) + improvements](0005-highlight-pipeline-deep-dive.md) | video | Proposed (research) | `claude/proposal-highlight-deep-dive` |
-| 0006 | [Adjustable video length (30 s – 3 min)](0006-adjustable-video-length.md) | video | Proposed | `claude/proposal-video-length` |
-| 0007 | [Shot-boundary snapping](0007-shot-boundary-snapping.md) | video | Proposed | `claude/proposal-shot-snapping` |
-| 0008 | [Audio-aware cut points & beat sync](0008-audio-aware-cuts.md) | video | Proposed | `claude/proposal-audio-aware-cuts` |
-| 0009 | [Adaptive two-pass frame sampling](0009-adaptive-frame-sampling.md) | video | Proposed | `claude/proposal-adaptive-sampling` |
-| 0010 | [Cross-video highlight budget](0010-cross-video-budget.md) | video | Proposed | `claude/proposal-cross-video-budget` |
-| 0011 | [Remove gateway secrets from client bundles](0011-remove-client-gateway-secrets.md) | video, chat, game, gateway | Proposed | `claude/proposal-client-secrets` |
-| 0012 | [Private hosting on Cloudflare Pages + Access](0012-cloudflare-private-hosting.md) | video | Proposed | `claude/proposal-cloudflare-hosting` |
+| 0001 | [Local Ollama provider](0001-local-ollama-provider.md) | video | Proposed | [#3](https://github.com/EoUReDIt/PenguinCut/pull/3) |
+| 0002 | [Hosted gateway toggle & configurable endpoints](0002-hosted-gateway-toggle.md) | video, chat, game | Proposed | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) |
+| 0003 | [Direct API keys (BYOK without the upstream gateway)](0003-direct-api-keys.md) | video, gateway | Proposed | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) |
+| 0004 | [Hugging Face analyzer: keep, replace or remove](0004-hf-analyzer-research.md) | analyzer, video | Proposed (research) | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) |
+| 0005 | [How the highlight cuts work (deep dive) + improvements](0005-highlight-pipeline-deep-dive.md) | video | Proposed (research) | [#7](https://github.com/EoUReDIt/PenguinCut/pull/7) |
+| 0006 | [Adjustable video length (30 s – 3 min)](0006-adjustable-video-length.md) | video | Proposed | [#8](https://github.com/EoUReDIt/PenguinCut/pull/8) |
+| 0007 | [Shot-boundary snapping](0007-shot-boundary-snapping.md) | video | Proposed | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) |
+| 0008 | [Audio-aware cut points & beat sync](0008-audio-aware-cuts.md) | video | Proposed | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) |
+| 0009 | [Adaptive two-pass frame sampling](0009-adaptive-frame-sampling.md) | video | Proposed | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) |
+| 0010 | [Cross-video highlight budget](0010-cross-video-budget.md) | video | Proposed | [#12](https://github.com/EoUReDIt/PenguinCut/pull/12) |
+| 0011 | [Remove gateway secrets from client bundles](0011-remove-client-gateway-secrets.md) | video, chat, game, gateway | Proposed | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) |
+| 0012 | [Private hosting on Cloudflare Pages + Access](0012-cloudflare-private-hosting.md) | video | Proposed | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) |
