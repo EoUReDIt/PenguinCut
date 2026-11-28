@@ -51,3 +51,4 @@ When the user asks to implement, fix, or modify code (anything other than a read
 - **Korean UI / UX copy & layout** → `.agents/skills/toss-design/SKILL.md`
 - **Security / Supabase RLS / auth audit** → `.agents/skills/security-audit/SKILL.md`
 - **Sub-project overrides** → read `reportist-admin/AGENTS.md` (Next.js 16 docs notice) or `promo-penguincut/AGENTS.md` when editing inside those folders.
+- **Original behavior / regression baseline & change history** → `docs/changelog/BASELINE.md`, `docs/changelog/CHANGELOG.md`
