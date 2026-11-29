@@ -41,7 +41,7 @@ _Last updated: 2026-11-29._
 
 ### In progress / next
 - **Merged (2026-11-29):** [#29](https://github.com/EoUReDIt/PenguinCut/pull/29) merged the whole stack (#16 docs integration → #17 … #28, proposals 0001–0012) into the fork's default branch `main-forked` as merge commit `1ad8e43`. #16–#28 are closed as superseded.
-- Still open against `main-forked`, from before the stack: #2 (workflow) and #15 (baseline/changelog). Both are already contained in the merge via `claude/docs-integration`; check whether anything is left before merging or closing them.
+- No open PRs. #2 (workflow) and #15 (baseline/changelog) were closed on 2026-11-29: they were already in `main-forked` through `claude/docs-integration` (#29).
 - Left over:
   - 0008b (beat sync + loudness hint; see the CHANGELOG Proposed table);
   - owner actions: rotate the old gateway secret; set `GATEWAY_ALLOWED_ORIGINS` and deploy the gateway before the front-ends; `QUEUE_ALLOWED_ORIGINS` if keeping a Space; the Cloudflare dashboard steps;
