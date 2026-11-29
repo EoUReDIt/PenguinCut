@@ -59,9 +59,10 @@ pytest -v
 - `POST /api/report/generate?ticker={ticker}` : generate the 13-guru 4-stage report and save it to the DB
 - `POST /api/scheduler/trigger` : manually trigger the daily pipeline immediately (runs in the background and responds immediately; supports dry_run and force flags)
 - `GET /api/scheduler/progress` : real-time progress of the 13-guru pipeline (stage, n/total, n/13, elapsed time, per-stage duration)
+- `/api/queue/*` access control (proposal 0004): requires `Authorization: Bearer <QUEUE_SECRET>` or an `Origin` listed in `QUEUE_ALLOWED_ORIGINS` (neither → 401). Job enqueues from an Origin are limited to `QUEUE_ENQUEUE_RATE_LIMIT` per IP per minute (over → 429).
 - `POST /api/queue/jobs` : enqueue a generic job (returns job_id and queue_position immediately)
 - `POST /api/queue/video/analyze` : enqueue a video AI analysis job (reportist-video only)
 - `GET /api/queue/jobs/{job_id}` : job status, progress (%), number of people ahead of you, estimated wait time
 - `POST /api/queue/jobs/{job_id}/cancel` : cancel a waiting/in-progress job
 - `GET /api/queue/stats` : queue and worker statistics
-- `POST /api/queue/redis/exec` : run a built-in HTTP Redis command (get, set, zadd, zrank, etc.)
+- `POST /api/queue/redis/exec` : run a built-in HTTP Redis command (get, set, zadd, zrank, etc.). Off by default (404); needs `QUEUE_REDIS_EXEC_ENABLED=true` and `QUEUE_SECRET`.

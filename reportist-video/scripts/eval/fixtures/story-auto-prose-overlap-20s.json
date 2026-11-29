@@ -1,0 +1,22 @@
+{
+  "name": "story-auto-prose-overlap-20s",
+  "description": "산문+코드펜스로 감싼 응답, 겹치는 컷 병합, 범위 밖 값 클램프.",
+  "mode": "story",
+  "videos": [
+    {
+      "id": "v1",
+      "duration": 20,
+      "labels": [
+        [
+          2,
+          6
+        ],
+        [
+          15,
+          19
+        ]
+      ],
+      "response": "Sure! Here are the highlights:\n```json\n{\"segments\":[{\"start\":2,\"end\":4.5,\"reason\":\"a\"},{\"start\":4,\"end\":6,\"reason\":\"b\"},{\"start\":17.5,\"end\":24,\"reason\":\"c\"}]}\n```\nEnjoy."
+    }
+  ]
+}

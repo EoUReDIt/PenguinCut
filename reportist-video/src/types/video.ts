@@ -38,6 +38,10 @@ export interface HighlightSegment {
   skipChapterBridge?: boolean; // 이 세그먼트 앞의 챕터 브릿지 건너뛰기
   bridgeDateTemplateOverride?: BridgeDateTemplateId; // 개별 날짜 브릿지 템플릿 오버라이드
   bridgeLocationTemplateOverride?: BridgeLocationTemplateId; // 개별 장소 브릿지 템플릿 오버라이드
+  /** 제안 0010: 모델이 매긴 이 컷의 강도 (0~1, 없으면 0.5, 스마트 폴백 컷은 0.3) */
+  score?: number;
+  /** 제안 0010: 모델이 매긴 이 컷이 나온 영상 전체의 흥미도 (0~1, 없으면 0.5) */
+  clipInterest?: number;
 }
 
 export interface BgmPreset {
@@ -72,6 +76,8 @@ export interface VideoItem {
   segments: HighlightSegment[];
   /** 이 영상의 segments를 마지막으로 생성한 하이라이트 방식 (없으면 'story' 호환) */
   analysisMode?: HighlightMode;
+  /** 이 영상의 segments를 만들 때 쓴 영상별 목표 예산(초). 'auto'(베이스라인)면 undefined (제안 0006) */
+  analysisTargetSec?: number;
   error?: string;
   metadataDate?: string; // e.g. "2026.11.03"
   recordedTimestamp?: number; // e.g. 1793710800000 (ms)
@@ -156,6 +162,8 @@ export interface FinalVideoResult {
   outroDuration?: number; // 마무리 아웃트로 실제 재생 시간 (초)
   bridgeDurationMap?: Record<string, number>; // 각 세그먼트(id) 직전에 삽입된 챕터 브릿지 길이 (초)
   segments: HighlightSegment[];
+  /** 제안 0010: 영상 전체 선택에서 쓰지 않은 후보 컷 (타임라인에서 한 번에 다시 넣을 수 있다) */
+  unusedSegments?: HighlightSegment[];
   originalTotalDuration: number;
   fileSize: number;
   thumbnailUrl?: string; // 16:9 규격 완성 썸네일 이미지 URL

@@ -1,0 +1,61 @@
+{
+  "name": "quickcut-auto-60s",
+  "description": "1초 컷 응답, 너무 가까운 컷·긴 컷 포함.",
+  "mode": "quick-cut",
+  "videos": [
+    {
+      "id": "v1",
+      "duration": 60,
+      "labels": [
+        [
+          5,
+          6
+        ],
+        [
+          12,
+          13
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          44,
+          45
+        ]
+      ],
+      "response": {
+        "segments": [
+          {
+            "start": 5,
+            "end": 6
+          },
+          {
+            "start": 6.2,
+            "end": 7.1
+          },
+          {
+            "start": 12,
+            "end": 13
+          },
+          {
+            "start": 20,
+            "end": 23
+          },
+          {
+            "start": 30,
+            "end": 31
+          },
+          {
+            "start": 44,
+            "end": 45
+          },
+          {
+            "start": 52,
+            "end": 53
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -90,7 +90,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onChange={(e) => setSecret(e.target.value)}
             />
             <p className="setting-hint">
-              reportist-ai-gateway의 .env.local에 설정된 GATEWAY_SECRET 값이에요.
+              자체 게이트웨이를 쓸 때만 그 GATEWAY_SECRET 값을 넣어요. 공용 게이트웨이는 비워 두세요.
             </p>
           </div>
 

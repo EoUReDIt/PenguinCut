@@ -78,7 +78,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               className="form-input"
               value={config.gatewaySecret}
               onChange={(e) => setConfig({ ...config, gatewaySecret: e.target.value })}
-              placeholder="GATEWAY_SECRET 값"
+              placeholder="자체 게이트웨이만 입력 (공용은 비워 두기)"
             />
           </div>
         </div>

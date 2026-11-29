@@ -19,6 +19,8 @@ import {
   getStoredUserApiKeyConfig,
   isByokActive,
 } from '../../services/userApiKeyService.ts';
+import { getStoredLocalAiConfig, isLocalAiActive } from '../../services/localAiClient.ts';
+import { getDirectEndpoint, shouldUseDirectTransport } from '../../services/directProviderClient.ts';
 import { previewFrame } from '../../services/frameSpec.ts';
 import {
   getStoredAutoSortByRecordedTime,
@@ -63,6 +65,8 @@ import { CenterPreviewStage } from './CenterPreviewStage.tsx';
 import { SharedVideoPreview } from '../community/SharedVideoPreview.tsx';
 import type { VideoShareItem } from '../../types/share.ts';
 import { TimelineDock } from './TimelineDock.tsx';
+import { UnusedCandidatesStrip } from './UnusedCandidatesStrip.tsx';
+import { reinsertCandidate } from '../../services/highlightSelection.ts';
 import { RightInspectorDrawer } from './RightInspectorDrawer.tsx';
 import {
   StudioIntro,
@@ -371,6 +375,24 @@ export const CenterStudioView = (props: StudioV2Props) => {
       setSelectedSegmentId((prev) => (prev === id ? null : prev));
     },
     [isProcessing, removingVideoIds, localSegments, commitSegments]
+  );
+
+  // 제안 0010: 쓰지 않은 후보를 같은 영상 컷 사이의 시간순 자리에 다시 넣는다.
+  const restoreCandidate = useCallback(
+    (candidate: HighlightSegment) => {
+      if (!result || isProcessing || removingVideoIds.size > 0) return;
+      const next = reinsertCandidate(localSegments, candidate);
+      const remaining = (result.unusedSegments ?? []).filter((c) => c.id !== candidate.id);
+      if (!next) {
+        // 이미 같은 구간이 타임라인에 있으면(편집으로 겹침) 후보 목록에서만 뺀다.
+        props.onUpdateFinalResult({ ...result, unusedSegments: remaining });
+        return;
+      }
+      setLocalSegments(next);
+      props.onUpdateFinalResult({ ...result, segments: next, unusedSegments: remaining });
+      setSelectedSegmentId(candidate.id);
+    },
+    [result, isProcessing, removingVideoIds, localSegments, props]
   );
 
   const reorderSegments = useCallback(
@@ -1128,7 +1150,19 @@ export const CenterStudioView = (props: StudioV2Props) => {
 
   // ---------- 상단 모델 배지 ----------
   const byokActive = isByokActive();
+  const localActive = isLocalAiActive();
   const modelDisplay: StudioModelDisplay = useMemo(() => {
+    if (localActive) {
+      const localModel = getStoredLocalAiConfig().model || ui('모델 미선택');
+      return {
+        isByok: true,
+        label: `Ollama · ${localModel}`,
+        tooltip: ui('내 PC의 로컬 AI(Ollama) 사용 중 · {model}', { model: localModel }),
+        speedText: null,
+        speedTier: null,
+        usesTrainingData: false,
+      };
+    }
     if (byokActive) {
       const config = getStoredUserApiKeyConfig();
       const preset = getProviderPreset(config?.provider);
@@ -1136,10 +1170,17 @@ export const CenterStudioView = (props: StudioV2Props) => {
       return {
         isByok: true,
         label: `${preset.shortName || preset.name} · ${modelLabel}`,
-        tooltip: ui('자체 AI 키 사용 중 · {provider} · {model}', {
-          provider: preset.name,
-          model: modelLabel,
-        }),
+        // 제안 0003: 직접 연결이면 키가 가는 호스트를 함께 보여준다.
+        tooltip: shouldUseDirectTransport(config)
+          ? ui('자체 AI 키 사용 중 · {provider} · {model} · {host} 에 직접 연결', {
+              provider: preset.name,
+              model: modelLabel,
+              host: getDirectEndpoint(config)?.host ?? '',
+            })
+          : ui('자체 AI 키 사용 중 · {provider} · {model}', {
+              provider: preset.name,
+              model: modelLabel,
+            }),
         speedText: null,
         speedTier: null,
         usesTrainingData: false,
@@ -1161,7 +1202,7 @@ export const CenterStudioView = (props: StudioV2Props) => {
       speedTier: hasSpeed ? getSpeedTier(speed).key : null,
       usesTrainingData: Boolean(active?.dataPolicy?.training),
     };
-  }, [byokActive, models, selectedModel, ui]);
+  }, [byokActive, localActive, models, selectedModel, ui]);
 
   // ---------- 액션 ----------
   const startAnalysis = useCallback(() => {
@@ -1656,6 +1697,11 @@ export const CenterStudioView = (props: StudioV2Props) => {
 
       </div>
 
+      <UnusedCandidatesStrip
+        candidates={result?.unusedSegments ?? []}
+        locked={isProcessing || removingVideoIds.size > 0}
+        onRestore={restoreCandidate}
+      />
       {/* 타임라인은 좌·우 사이드 영역과 무관하게 창 전체 폭을 사용한다. */}
       <TimelineDock
         segments={displaySegments}

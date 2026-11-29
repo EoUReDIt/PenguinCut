@@ -4,7 +4,8 @@ import {
   ANIMAL_PERSONAS,
   type AnimalSpecies,
 } from '../components/studio-v2/penguin-stage/species.ts';
-import { DEFAULT_CONFIG } from './gatewayClient.ts';
+import { DEFAULT_CONFIG, gatewayAuthHeaders } from './gatewayClient.ts';
+import { assertHostedGatewayEnabled } from './endpointConfig.ts';
 
 /** 말풍선에 들어갈 내용. 전체 텍스트이며 화면에서는 잘려 보일 수 있다. */
 export interface AnimalSpeech {
@@ -257,6 +258,7 @@ async function loadTrendPool(
   const controller = fetchWithTimeout(TREND_FETCH_TIMEOUT_MS, signal);
   const task = (async (): Promise<DiscussionTopicInfo[]> => {
     try {
+      assertHostedGatewayEnabled(); // 제안 0002: OFF면 catch의 로컬 폴백으로
       const response = await fetch(url, {
         headers: { Accept: 'application/json' },
         signal: controller,
@@ -353,11 +355,12 @@ export async function requestDiscussionBriefing(
   const controller = fetchWithTimeout(BRIEFING_TIMEOUT_MS, signal);
   const task = (async (): Promise<DiscussionBriefing | null> => {
     try {
+      assertHostedGatewayEnabled(); // 제안 0002: OFF면 catch의 로컬 폴백으로
       const response = await fetch(`${base}/v1/discussions/prepare`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${DEFAULT_CONFIG.gatewaySecret}`,
+          ...gatewayAuthHeaders(DEFAULT_CONFIG.gatewaySecret),
         },
         body: JSON.stringify({ topic, context, keyword }),
         signal: controller,
@@ -485,11 +488,12 @@ export async function requestAnimalLine(params: {
   const chatSignal = fetchWithTimeout(CHAT_TIMEOUT_MS, signal);
   let text: string | undefined;
   try {
+    assertHostedGatewayEnabled(); // 제안 0002: OFF면 catch의 로컬 폴백으로
     const response = await fetch(`${base}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${DEFAULT_CONFIG.gatewaySecret}`,
+        ...gatewayAuthHeaders(DEFAULT_CONFIG.gatewaySecret),
         // 게이트웨이 폴백도 텍스트 전용 모델로 제한한다.
         'X-Text-Only-Models': '1',
       },

@@ -7,36 +7,67 @@ import {
   type ModelPerfMetric,
 } from './modelMetrics.ts';
 import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts';
+import { DirectKeyRejectedError, requestDirectCompletion, shouldUseDirectTransport } from './directProviderClient.ts';
+import { getTargetSegmentPolicy } from './highlightPolicy.ts';
 import {
   enqueueVideoToAnalyzerQueue,
-  isAnalyzerQueueEnabled,
   pollVideoAnalysisFromQueue,
   type QueueJobUpdate,
 } from './analyzerQueueService.ts';
+import {
+  HostedGatewayDisabledError,
+  assertHostedGatewayEnabled,
+  getGatewayUrl,
+  isAnalyzerQueueEnabled,
+  isHostedGatewayEnabled,
+} from './endpointConfig.ts';
+import {
+  getLocalChatCompletionsUrl,
+  getStoredLocalAiConfig,
+  isLocalAiActive,
+  isNetworkLikeError,
+  LocalAiUnavailableError,
+  prepareLocalFrames,
+} from './localAiClient.ts';
+import {
+  buildRegionNote,
+  buildScanPrompt,
+  calculateRegionTimestamps,
+  dedupeFrames,
+  ensureRegionCoverage,
+  getCachedScan,
+  getRegionCount,
+  parseScanRegions,
+  scanCacheKey,
+  setCachedScan,
+  TWO_PASS_MIN_DURATION_SEC,
+  type ScanRegion,
+} from './twoPassSampling.ts';
 
 // 같은 도메인의 /v1 리라이트(Vercel) 또는 개발 프록시(Vite)를 통해 게이트웨이를 호출한다.
 // 크로스오리진 직접 호출은 프리플라이트마다 CORS 헤더가 맞는지에 따라 실패할 수 있어 기본값을 상대 경로로 둔다.
-// 다른 호스트에 배포할 때는 VITE_GATEWAY_URL로 절대 URL을 지정하면 된다.
-const configuredGatewayUrl = (import.meta.env.VITE_GATEWAY_URL as string | undefined)?.trim();
-export const DEFAULT_GATEWAY_URL = configuredGatewayUrl
-  ? configuredGatewayUrl.replace(/\/+$/, '')
-  : '';
+// 다른 호스트에 배포할 때는 VITE_GATEWAY_URL(빌드) 또는 설정 > AI 백엔드(런타임, 제안 0002)로 절대 URL을 지정한다.
+/** 빌드 시점 기본값(호환용). 실제 호출은 DEFAULT_CONFIG.baseUrl → getGatewayUrl()을 읽는다. */
+export const DEFAULT_GATEWAY_URL = getGatewayUrl();
 
 /**
- * 공용 무료 게이트웨이 시크릿.
- *
- * 주의: 이 값은 클라이언트 번들에 포함되므로 브라우저에서 추출할 수 있다.
- * 배포 시 VITE_GATEWAY_SECRET으로 자체 게이트웨이 시크릿을 주입해 교체할 수 있다.
- * 근본적인 해결은 서버 프록시(/v1 리라이트에서 시크릿 주입) + 게이트웨이侧
- * Origin/Turnstile·레이트 리밋 제한이며, 스트리밍 분석이 30초 이상 걸려
- * 에지 함수_timeout 제한에 걸릴 수 있어 현재는 문서화된 후속 과제로 남긴다.
+ * 제안 0011: 브라우저 번들에는 게이트웨이 시크릿을 넣지 않는다.
+ * 공용 게이트웨이는 허용된 Origin(GATEWAY_ALLOWED_ORIGINS) + IP당 한도로 브라우저 요청을 받는다.
+ * 자체 게이트웨이를 쓰는 사람은 설정 화면에 시크릿을 직접 넣을 수 있다 (그 브라우저에만 저장).
  */
-export const DEFAULT_GATEWAY_SECRET =
-  (import.meta.env.VITE_GATEWAY_SECRET as string | undefined)?.trim() ||
-  '377d4fa71b90fdbbd6eab6765f3050598de8c259ed86e615c9b18ae4ed63e8bd';
+export const DEFAULT_GATEWAY_SECRET = '';
+
+/** 시크릿이 있을 때만 Authorization 헤더를 붙인다 */
+export function gatewayAuthHeaders(secret: string | undefined): Record<string, string> {
+  const s = secret?.trim();
+  return s ? { Authorization: `Bearer ${s}` } : {};
+}
 
 export const DEFAULT_CONFIG: GatewayConfig = {
-  baseUrl: DEFAULT_GATEWAY_URL,
+  // 설정 화면에서 바꾼 게이트웨이 URL이 새로고침 없이 반영되도록 매번 읽는다.
+  get baseUrl() {
+    return getGatewayUrl();
+  },
   gatewaySecret: DEFAULT_GATEWAY_SECRET,
 };
 
@@ -213,11 +244,13 @@ export async function fetchOpenRouterLivePerf(): Promise<Map<string, ModelPerfMe
 export async function fetchVideoCapableModels(config: GatewayConfig = DEFAULT_CONFIG): Promise<FreeModelMeta[]> {
   const [gatewayModels, livePerf] = await Promise.all([
     (async () => {
+      // 호스팅 게이트웨이를 끄면 모델 목록도 요청하지 않는다 (제안 0002).
+      if (!isHostedGatewayEnabled()) return null;
       try {
         const url = `${config.baseUrl.replace(/\/+$/, '')}/v1/models`;
         const res = await fetch(url, {
           headers: {
-            Authorization: `Bearer ${config.gatewaySecret}`,
+            ...gatewayAuthHeaders(config.gatewaySecret),
           },
         });
 
@@ -300,7 +333,29 @@ export interface AnalyzeVideoParams extends VideoAnalysisStreamCallbacks {
   useQueue?: boolean;
   /** 하이라이트 생성 방식 (기본: story - 기존 감성 하이라이트) */
   highlightMode?: HighlightMode;
+  /**
+   * 제안 0006: 이 영상에 배분된 하이라이트 예산(초). 없으면 기존(베이스라인) 예산 규칙을 쓴다.
+   * App이 전체 목표 길이(30초~3분)를 영상 길이 비례로 나눠 전달한다.
+   */
+  targetSeconds?: number;
+  /**
+   * 제안 0009: 주어지면 2단계 분석을 쓴다. 이때 `frames`는 1차(전체를 듬성듬성 훑은) 프레임이고,
+   * 이 콜백이 1차가 고른 구간의 타임스탬프로 2차 프레임을 추출한다.
+   * 스토리 모드·60초 초과 영상에서만 쓰이며, 1차가 실패하면 `frames`로 기존 1회 분석을 한다.
+   */
+  refineFrames?: (timestamps: number[]) => Promise<ExtractedFrame[]>;
+  /** 제안 0009: 1차 결과 캐시 키(파일 식별자). 없으면 캐시하지 않는다 */
+  scanCacheFileKey?: string;
+  /** 제안 0009: 2단계 진행 상황 알림 (UI 상태·로그용) */
+  onTwoPass?: (event: TwoPassEvent) => void;
 }
+
+export type TwoPassEvent =
+  | { phase: 'scan'; frames: number }
+  | { phase: 'refine'; regions: ScanRegion[]; frames: number; cached: boolean }
+  | { phase: 'fallback'; reason: string };
+
+type PromptCallbacks = VideoAnalysisStreamCallbacks & Pick<AnalyzeVideoParams, 'onQueueUpdate' | 'onQueueFallback'>;
 
 // === 스트리밍 SSE 파싱 헬퍼 =================================================
 
@@ -372,11 +427,13 @@ async function requestAnalysisStream(
   requestBody: Record<string, unknown>,
   signal: AbortSignal | undefined,
   callbacks: VideoAnalysisStreamCallbacks,
-  customHeaders: Record<string, string> = {}
+  customHeaders: Record<string, string> = {},
+  timeouts: { inactivityMs?: number; totalMs?: number } = {}
 ): Promise<{ content: string; reasoning: string }> {
   // 백그라운드 탭 전환 시 소켓이 끊기거나 응답이 영구 정체(Stall)되는 것을 방지하기 위한 워치독 타임아웃
-  const CHUNK_INACTIVITY_TIMEOUT_MS = 25000; // 청크 미수신 최대 허용 시간 (25초)
-  const TOTAL_STREAM_TIMEOUT_MS = 85000; // 단일 스트림 전체 최대 허용 시간 (85초)
+  // 로컬 모델(제안 0001)은 첫 토큰까지 오래 걸릴 수 있어 호출자가 더 긴 값을 준다.
+  const CHUNK_INACTIVITY_TIMEOUT_MS = timeouts.inactivityMs ?? 25000; // 청크 미수신 최대 허용 시간 (25초)
+  const TOTAL_STREAM_TIMEOUT_MS = timeouts.totalMs ?? 85000; // 단일 스트림 전체 최대 허용 시간 (85초)
 
   // 스트림 전체 타임아웃 컨트롤러
   const streamAbortController = new AbortController();
@@ -387,7 +444,7 @@ async function requestAnalysisStream(
   }
 
   const totalTimer = setTimeout(() => {
-    streamAbortController.abort(new Error('AI Gateway 스트림 응답 전체 시간 초과(85초)'));
+    streamAbortController.abort(new Error(`AI Gateway 스트림 응답 전체 시간 초과(${Math.round(TOTAL_STREAM_TIMEOUT_MS / 1000)}초)`));
   }, TOTAL_STREAM_TIMEOUT_MS);
 
   let response: Response;
@@ -397,7 +454,7 @@ async function requestAnalysisStream(
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-        Authorization: `Bearer ${config.gatewaySecret}`,
+        ...gatewayAuthHeaders(config.gatewaySecret),
         ...customHeaders,
       },
       body: JSON.stringify({ ...requestBody, stream: true }),
@@ -488,7 +545,7 @@ async function requestAnalysisStream(
       let chunkTimer: ReturnType<typeof setTimeout> | null = null;
       const inactivityPromise = new Promise<never>((_, reject) => {
         chunkTimer = setTimeout(() => {
-          reject(new Error('AI Gateway 응답 패킷이 25초 이상 수신되지 않아 자동 복구(재시도)로 전환합니다.'));
+          reject(new Error(`AI Gateway 응답 패킷이 ${Math.round(CHUNK_INACTIVITY_TIMEOUT_MS / 1000)}초 이상 수신되지 않아 자동 복구(재시도)로 전환합니다.`));
         }, CHUNK_INACTIVITY_TIMEOUT_MS);
       });
 
@@ -547,9 +604,10 @@ async function requestAnalysisNonStreaming(
   config: GatewayConfig,
   requestBody: Record<string, unknown>,
   signal: AbortSignal | undefined,
-  customHeaders: Record<string, string> = {}
+  customHeaders: Record<string, string> = {},
+  timeoutMs = 45000
 ): Promise<string> {
-  const NON_STREAM_TIMEOUT_MS = 45000;
+  const NON_STREAM_TIMEOUT_MS = timeoutMs;
   const timeoutController = new AbortController();
   const onParentAbort = () => timeoutController.abort();
   if (signal) {
@@ -558,7 +616,7 @@ async function requestAnalysisNonStreaming(
   }
 
   const timer = setTimeout(() => {
-    timeoutController.abort(new Error('AI Gateway 비스트리밍 요청 시간 초과(45초)'));
+    timeoutController.abort(new Error(`AI Gateway 비스트리밍 요청 시간 초과(${Math.round(NON_STREAM_TIMEOUT_MS / 1000)}초)`));
   }, NON_STREAM_TIMEOUT_MS);
 
   try {
@@ -566,7 +624,7 @@ async function requestAnalysisNonStreaming(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.gatewaySecret}`,
+        ...gatewayAuthHeaders(config.gatewaySecret),
         ...customHeaders,
       },
       body: JSON.stringify({ ...requestBody, stream: false }),
@@ -583,6 +641,77 @@ async function requestAnalysisNonStreaming(
   } finally {
     clearTimeout(timer);
     if (signal) signal.removeEventListener('abort', onParentAbort);
+  }
+}
+
+const LOCAL_STREAM_TIMEOUTS = { inactivityMs: 90_000, totalMs: 300_000 };
+const LOCAL_NON_STREAM_TIMEOUT_MS = 300_000;
+
+/** 프롬프트 + 프레임별 타임스탬프 라벨 + image_url (게이트웨이·로컬 공통 메시지 형태) */
+function buildFrameMessageContent(prompt: string, frames: ExtractedFrame[]): Array<Record<string, unknown>> {
+  const content: Array<Record<string, unknown>> = [{ type: 'text', text: prompt }];
+  frames.forEach((f, i) => {
+    content.push({ type: 'text', text: `[Frame #${i + 1} at timestamp ${f.timestamp.toFixed(1)}s]` });
+    content.push({ type: 'image_url', image_url: { url: f.dataUrl } });
+  });
+  return content;
+}
+
+/**
+ * 제안 0001: 로컬 Ollama의 OpenAI 호환 엔드포인트로 직접 분석한다 (게이트웨이·대기열·시크릿 없음).
+ * 스트림 → 비스트리밍 순으로 한 번씩 시도하고, 닿지 못하면 LocalAiUnavailableError를 던져
+ * 호출자가 도움말을 보여주고 로컬 규칙 폴백을 고르게 한다.
+ * 응답은 됐지만 JSON이 깨진 경우는 원문을 그대로 돌려준다 (parseAndValidateSegments가 스마트 폴백으로 복구).
+ */
+async function requestLocalAnalysis({
+  prompt,
+  frames,
+  signal,
+  callbacks,
+}: {
+  prompt: string;
+  frames: ExtractedFrame[];
+  signal?: AbortSignal;
+  callbacks: VideoAnalysisStreamCallbacks;
+}): Promise<string> {
+  const localConfig = getStoredLocalAiConfig();
+  if (!localConfig.model) {
+    throw new LocalAiUnavailableError('No local model selected (Settings → AI backend → Local).');
+  }
+  const url = getLocalChatCompletionsUrl(localConfig);
+  // Ollama는 인증이 없다. 게이트웨이 시크릿이 로컬로 새지 않도록 Authorization을 덮어쓴다.
+  const headers = { Authorization: 'Bearer ollama' };
+  const noSecretConfig: GatewayConfig = { baseUrl: url, gatewaySecret: 'ollama' };
+  const requestBody: Record<string, unknown> = {
+    model: localConfig.model,
+    messages: [{ role: 'user', content: buildFrameMessageContent(prompt, frames) }],
+    temperature: 0.2,
+    response_format: { type: 'json_object' },
+  };
+
+  let streamError: unknown = null;
+  try {
+    const streamed = await requestAnalysisStream(url, noSecretConfig, requestBody, signal, callbacks, headers, LOCAL_STREAM_TIMEOUTS);
+    if (extractSegmentArray(streamed.content)?.length) return streamed.content;
+    streamError = new Error(streamed.content.trim() ? 'Local model returned no usable segments' : 'Local model returned an empty response');
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (isNetworkLikeError(err)) {
+      throw new LocalAiUnavailableError(err instanceof Error ? err.message : String(err));
+    }
+    streamError = err;
+  }
+
+  callbacks.onFallback?.(streamError instanceof Error ? streamError.message : String(streamError));
+  try {
+    return await requestAnalysisNonStreaming(url, noSecretConfig, requestBody, signal, headers, LOCAL_NON_STREAM_TIMEOUT_MS);
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (isNetworkLikeError(err)) {
+      throw new LocalAiUnavailableError(err instanceof Error ? err.message : String(err));
+    }
+    // 모델 오류(예: 모델 없음 404)도 사용자가 설정을 고쳐야 하므로 같은 오류로 알린다
+    throw new LocalAiUnavailableError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -622,6 +751,10 @@ export async function analyzeVideoHighlights({
   onQueueFallback,
   useQueue = true,
   highlightMode = 'story',
+  targetSeconds,
+  refineFrames,
+  scanCacheFileKey,
+  onTwoPass,
 }: AnalyzeVideoParams): Promise<HighlightSegment[]> {
   const rawDuration =
     Number.isFinite(videoDuration) && videoDuration > 0
@@ -646,21 +779,355 @@ export async function analyzeVideoHighlights({
       latitude,
       longitude,
       locationName,
-      highlightMode
+      highlightMode,
+      targetSeconds
     );
   }
 
-  const quickCutRange = getQuickCutTargetCountRange(roundedDuration);
-  const isShortStoryClip = roundedDuration <= 4.0;
-  const isShortQuickClip = roundedDuration <= 2.6;
+  // 제안 0001: 로컬(Ollama) 모드는 컨텍스트가 작으므로 프롬프트를 만들기 전에 프레임 수·해상도를 줄인다.
+  // 명시적으로 BYOK 설정을 넘긴 호출은 로컬로 보내지 않는다.
+  const useLocalAi = userApiKeyConfig === undefined && isLocalAiActive();
+  if (useLocalAi) {
+    frames = await prepareLocalFrames(frames);
+  }
+
+  // 전송 계층: 로컬(Ollama) → 직접 키 → 분석 대기열 → 게이트웨이 순. 원문(raw) 응답을 돌려준다.
+  // 제안 0009에서 1차(훑어보기)·2차 프롬프트가 같은 경로를 쓰도록 함수로 묶었다.
+  const runPrompt = async (
+    prompt: string,
+    frames: ExtractedFrame[],
+    cb: PromptCallbacks,
+    useQueue: boolean
+  ): Promise<string> => {
+    const { onStreamOpen, onReasoningDelta, onContentDelta, onFallback, onActivity, onQueueUpdate, onQueueFallback } = cb;
+    if (useLocalAi) {
+      const rawLocal = await requestLocalAnalysis({
+        prompt,
+        frames,
+        signal,
+        callbacks: { onStreamOpen, onReasoningDelta, onContentDelta, onFallback, onActivity },
+      });
+      return rawLocal;
+    }
+
+    // 제안 0003: 'direct' 키는 공급사 API로 바로 보낸다 (게이트웨이·대기열·시크릿 없음, 호스팅 OFF여도 동작).
+    const directKeyConfig = userApiKeyConfig !== undefined
+      ? userApiKeyConfig
+      : (isByokActive() ? getStoredUserApiKeyConfig() : null);
+    if (shouldUseDirectTransport(directKeyConfig)) {
+      onStreamOpen?.();
+      // 비스트리밍 대기 중에도 탭 복귀 정체 감지가 유료 요청을 끊지 않도록 활동 신호를 보낸다.
+      const heartbeat = setInterval(() => onActivity?.(), 5000);
+      let rawDirect: string;
+      try {
+        rawDirect = await requestDirectCompletion({
+          config: directKeyConfig,
+          messages: [{ role: 'user', content: buildFrameMessageContent(prompt, frames) }],
+          temperature: 0.2,
+          signal,
+        });
+      } finally {
+        clearInterval(heartbeat);
+      }
+      onContentDelta?.(rawDirect, rawDirect);
+      return rawDirect;
+    }
+
+    // 호스팅 게이트웨이 OFF면 여기서 멈춘다: 조용히 업스트림으로 새지 않고 호출자가 로컬 폴백을 고른다 (제안 0002).
+    assertHostedGatewayEnabled();
+
+    const baseUrl = config.baseUrl.replace(/\/+$/, '');
+    const url = `${baseUrl}/v1/chat/completions`;
+
+    // 메시지 본문 구성: 텍스트 프롬프트 + 프레임별 타임스탬프 & image_url
+    const messageContent = buildFrameMessageContent(prompt, frames);
+
+    // 사용자 직접 입력 API 키(BYOK) 확인
+    // 명시적으로 전달된 설정은 항상 사용하고, 로컬 스토리지 설정은 BYOK 모드가 활성일 때만 사용한다.
+    // 무료 게이트웨이 모델을 선택한 뒤에는 저장된 키가 있어도 선택한 모델로 분석한다.
+    const activeUserKeyConfig = userApiKeyConfig !== undefined
+      ? userApiKeyConfig
+      : (isByokActive() ? getStoredUserApiKeyConfig() : null);
+    const customHeaders: Record<string, string> = {};
+    const hasUserKey = Boolean(activeUserKeyConfig?.apiKey?.trim());
+
+    const defaultModelId = FALLBACK_VIDEO_MODELS[0]?.id || 'thinkingmachines/inkling-small:free';
+    const effectiveModel = hasUserKey
+      ? (activeUserKeyConfig?.model?.trim() || model || 'gpt-4o-mini')
+      : (model || defaultModelId);
+
+    // ── 자체 분석 대기열(reportist-analyzer) 우선 시도 ──
+    // BYOK 사용자는 본인 키로 직접 호출해야 하므로 대기열을 건너뛴다.
+    if (useQueue && !hasUserKey && isAnalyzerQueueEnabled() && Date.now() >= queueCooldownUntil) {
+      let enqueuedJobId: string | null = null;
+      try {
+        const enqueued = await enqueueVideoToAnalyzerQueue({
+          videoName,
+          videoDuration: roundedDuration,
+          frames,
+          locale,
+          model: effectiveModel,
+          prompt,
+          reasoningEffort,
+          priority: 10,
+          signal,
+        });
+        enqueuedJobId = enqueued.job_id;
+
+        onQueueUpdate?.({
+          jobId: enqueued.job_id,
+          status: enqueued.status,
+          queuePosition: enqueued.queue_position,
+          estimatedWaitSec: enqueued.estimated_wait_sec,
+          progress: enqueued.progress || 0,
+          message: enqueued.progress_message,
+        });
+
+        const { analysis } = await pollVideoAnalysisFromQueue({
+          jobId: enqueued.job_id,
+          signal,
+          onActivity,
+          onQueueUpdate,
+        });
+
+        const hasUsableAnalysis =
+          Boolean(analysis) &&
+          (Boolean(analysis?.rawText) ||
+            (Array.isArray(analysis?.segments) && analysis!.segments!.length > 0));
+        if (!hasUsableAnalysis) {
+          throw new Error('대기열 응답에 사용할 수 있는 분석 결과가 없습니다.');
+        }
+
+        const rawQueueContent = analysis?.rawText
+          ? analysis.rawText
+          : JSON.stringify(analysis);
+
+        return rawQueueContent;
+      } catch (queueErr: unknown) {
+        if (signal?.aborted) throw queueErr;
+
+        // 등록 자체가 실패한 경우(서버 슬립/미배포/네트워크)에만 잠시 대기열을 비활성화한다.
+        if (!enqueuedJobId) {
+          queueCooldownUntil = Date.now() + 60_000;
+        }
+
+        const reason = queueErr instanceof Error ? queueErr.message : String(queueErr);
+        console.warn('[GatewayClient] 분석 대기열 사용 불가, 게이트웨이 직접 호출로 전환:', reason);
+        onQueueFallback?.(reason);
+      }
+    }
+
+    if (hasUserKey && activeUserKeyConfig) {
+      customHeaders['X-User-Api-Key'] = activeUserKeyConfig.apiKey.trim();
+      customHeaders['X-User-Provider'] = activeUserKeyConfig.provider;
+      if (activeUserKeyConfig.model?.trim()) {
+        customHeaders['X-User-Model'] = activeUserKeyConfig.model.trim();
+      }
+      if (activeUserKeyConfig.baseUrl?.trim()) {
+        customHeaders['X-User-Base-Url'] = activeUserKeyConfig.baseUrl.trim();
+      }
+    }
+
+    const callbacks: VideoAnalysisStreamCallbacks = {
+      onStreamOpen,
+      onReasoningDelta,
+      onContentDelta,
+      onFallback,
+      onActivity,
+    };
+
+    // 모델 후보군 구성: 사용자 키인 경우 해당 모델 1개만 시도, 게이트웨이 무료인 경우 폴백 모델 순환
+    const fallbackModelIds = FALLBACK_VIDEO_MODELS.map((m) => m.id);
+    const candidateModels = hasUserKey
+      ? [effectiveModel]
+      : Array.from(new Set([effectiveModel, ...fallbackModelIds])).slice(0, 3);
+
+    let rawContent = '';
+    let streamedReasoning = '';
+    let lastError: Error | null = null;
+
+    for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+      if (signal?.aborted) break;
+
+      const currentModel = candidateModels[mIdx];
+      const isRetry = mIdx > 0;
+      if (isRetry) {
+        const nextModelName = currentModel.replace(':free', '');
+        onFallback?.(
+          `AI 게이트웨이 일시 과부하/지연 감지로 대체 모델(${nextModelName})로 자동 전환합니다.`
+        );
+        // 짧은 지수 백오프
+        await new Promise((r) => setTimeout(r, 600));
+        if (signal?.aborted) break;
+      }
+
+      const requestBody: Record<string, unknown> = {
+        model: currentModel,
+        messages: [
+          {
+            role: 'user',
+            content: messageContent,
+          },
+        ],
+        temperature: 0.2,
+        // P0: 루프 밖 공통 requestBody와 동일하게 ZDR(데이터 미보관) 플래그를 유지해야 한다.
+        // 이전에는 루프 안 requestBody가 이를 덮어써 랜딩의 프라이버시 약속이 깨졌다.
+        data_collection: 'deny',
+        zdr: true,
+      };
+
+      if (reasoningEffort && reasoningEffort !== 'none') {
+        requestBody.reasoning_effort = reasoningEffort;
+      }
+
+      let streamFailure: string | null = null;
+      let isServerUnavailable = false;
+
+      // 1) 실시간 스트리밍 시도
+      const hasNonEmptySegments = (text: string): boolean => {
+        const arr = extractSegmentArray(text);
+        return Array.isArray(arr) && arr.length > 0;
+      };
+
+      try {
+        const streamed = await requestAnalysisStream(url, config, requestBody, signal, callbacks, customHeaders);
+        rawContent = streamed.content;
+        streamedReasoning = streamed.reasoning;
+
+        // 본문이 비었거나 유효한 구간이 1개도 없으면 일반 요청으로 재시도
+        if (!hasNonEmptySegments(rawContent)) {
+          streamFailure = rawContent.trim()
+            ? '스트림 응답에 유효한 하이라이트 구간이 없어요.'
+            : '스트림 응답 본문이 비어 있어요.';
+        } else {
+          // 성공적으로 유효한 JSON 세그먼트를 획득함!
+          break;
+        }
+      } catch (err: unknown) {
+        if (signal?.aborted) throw err;
+        const errMsg = err instanceof Error ? err.message : String(err);
+        lastError = err instanceof Error ? err : new Error(errMsg);
+
+        // 503, 502, 504, 429, 네트워크 단절, 스트림 정체(Stall), 타임아웃 판별
+        if (
+          errMsg.includes('503') ||
+          errMsg.includes('502') ||
+          errMsg.includes('504') ||
+          errMsg.includes('429') ||
+          errMsg.includes('overloaded') ||
+          errMsg.includes('rate limit') ||
+          errMsg.includes('Failed to fetch') ||
+          errMsg.includes('NetworkError') ||
+          errMsg.includes('지연') ||
+          errMsg.includes('시간 초과') ||
+          errMsg.includes('Stall') ||
+          errMsg.includes('timeout')
+        ) {
+          isServerUnavailable = true;
+          console.warn(`[GatewayClient] 모델 ${currentModel} 서버 과부하/네트워크 지연 감지 -> 다음 대체 모델로 전환 시도`);
+          continue;
+        }
+
+        streamFailure = errMsg;
+      }
+
+      // 2) 스트림이 실패한 경우 (503이 아닌 JSON 파싱이나 스트림 단절 등의 경우) 동일 모델로 비스트리밍 폴백
+      if (!isServerUnavailable && streamFailure && !signal?.aborted) {
+        try {
+          onFallback?.(streamFailure);
+          rawContent = await requestAnalysisNonStreaming(url, config, requestBody, signal, customHeaders);
+          if (hasNonEmptySegments(rawContent)) {
+            // 비스트리밍으로 성공!
+            break;
+          }
+        } catch (nbErr: unknown) {
+          if (signal?.aborted) throw nbErr;
+          const nbMsg = nbErr instanceof Error ? nbErr.message : String(nbErr);
+          lastError = nbErr instanceof Error ? nbErr : new Error(nbMsg);
+          console.warn(`[GatewayClient] 모델 ${currentModel} 비스트리밍 요청 실패:`, nbMsg);
+        }
+      }
+    }
+
+    // 3) 모든 AI 모델 시도 실패 시: 영상 제작 파이프라인 중단 방지를 위한 스마트 로컬 폴백 자동 적용
+    const finalRawSegments = extractSegmentArray(rawContent);
+    if (!rawContent.trim() || !Array.isArray(finalRawSegments) || finalRawSegments.length === 0) {
+      console.warn(
+        '[GatewayClient] AI 모델 응답 획득 실패 (503 또는 타임아웃). 최적 스마트 로컬 클라이맥스 구간으로 자동 복구합니다.',
+        lastError
+      );
+      onFallback?.(
+        'AI 게이트웨이 일시 장애(503)로 인해 최적 스마트 로컬 클라이맥스 구간으로 자동 대체 구성했습니다.'
+      );
+    }
+    return rawContent;
+  };
+
+  // 제안 0009: 긴 스토리 영상은 1차로 유망 구간을 고르고 그 구간만 촘촘히 다시 본다.
+  let twoPassRegions: ScanRegion[] | null = null;
+  if (refineFrames && !isQuickCut && roundedDuration > TWO_PASS_MIN_DURATION_SEC) {
+    const preTarget =
+      typeof targetSeconds === 'number' && targetSeconds > 0
+        ? getTargetSegmentPolicy(targetSeconds, roundedDuration, highlightMode)
+        : null;
+    const k = getRegionCount(preTarget?.maxCount);
+    const cacheKey = scanCacheFileKey ? scanCacheKey({ fileKey: scanCacheFileKey, model: model || '', k }) : null;
+    try {
+      let regions = cacheKey ? getCachedScan(cacheKey) : undefined;
+      const cached = Boolean(regions);
+      if (!regions) {
+        onTwoPass?.({ phase: 'scan', frames: frames.length });
+        const ping = () => onActivity?.();
+        const scanRaw = await runPrompt(
+          buildScanPrompt({ frameCount: frames.length, videoName, duration: roundedDuration, k }),
+          frames,
+          { onActivity, onStreamOpen: ping, onReasoningDelta: ping, onContentDelta: ping },
+          false
+        );
+        regions = parseScanRegions(extractSegmentArray(scanRaw), roundedDuration, k);
+        if (regions.length > 0 && cacheKey) setCachedScan(cacheKey, regions);
+      }
+      regions = ensureRegionCoverage(regions, roundedDuration, preTarget?.maxBudget);
+      if (regions.length === 0) throw new Error('scan returned no regions');
+      let fine = dedupeFrames(await refineFrames(calculateRegionTimestamps(regions)));
+      if (fine.length < 4) throw new Error(`only ${fine.length} refine frames`);
+      if (useLocalAi) fine = await prepareLocalFrames(fine);
+      onTwoPass?.({ phase: 'refine', regions, frames: fine.length, cached });
+      frames = fine;
+      twoPassRegions = regions;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      // 설정을 고쳐야 하는 오류는 2차에서도 똑같이 실패하므로 바로 올린다
+      if (err instanceof LocalAiUnavailableError || err instanceof DirectKeyRejectedError || err instanceof HostedGatewayDisabledError) {
+        throw err;
+      }
+      const reason = err instanceof Error ? err.message : String(err);
+      console.warn('[GatewayClient] 2단계 분석 1차 실패, 1회 분석으로 진행:', reason);
+      onTwoPass?.({ phase: 'fallback', reason });
+    }
+  }
+
+  const targetPolicy =
+    typeof targetSeconds === 'number' && targetSeconds > 0
+      ? getTargetSegmentPolicy(targetSeconds, roundedDuration, highlightMode)
+      : null;
+  const quickCutRange = targetPolicy
+    ? { min: targetPolicy.minCount, max: targetPolicy.maxCount }
+    : getQuickCutTargetCountRange(roundedDuration);
+  const isShortStoryClip = !targetPolicy && roundedDuration <= 4.0;
+  const isShortQuickClip = !targetPolicy && roundedDuration <= 2.6;
 
   // 하이라이트 목표 예산
   // - story: 일반 영상은 20%~35% (최소 2초, 최대 10초), 4초 이하 짧은 클립은 최소 1컷이 성립하도록 유연 조정
   // - quick-cut: 권장 컷 수(≈1초)에 맞춘 0.9~1.15배 (최대 15초)
-  const storyMinInterval = isShortStoryClip
+  const storyMinInterval = targetPolicy
+    ? targetPolicy.minInterval
+    : isShortStoryClip
     ? Math.min(1.0, Math.max(0.5, Math.round(roundedDuration * 0.4 * 10) / 10))
     : 1.5;
-  const storyMaxInterval = isShortStoryClip
+  const storyMaxInterval = targetPolicy
+    ? targetPolicy.maxInterval
+    : isShortStoryClip
     ? Math.min(3.5, Math.max(storyMinInterval, Math.round(roundedDuration * 0.85 * 10) / 10))
     : 4.5;
   const quickMinInterval = isShortQuickClip
@@ -670,14 +1137,18 @@ export async function analyzeVideoHighlights({
     ? Math.min(1.3, Math.max(quickMinInterval, Math.round(roundedDuration * 0.85 * 10) / 10))
     : 1.3;
 
-  const maxBudget = isQuickCut
+  const maxBudget = targetPolicy
+    ? targetPolicy.maxBudget
+    : isQuickCut
     ? isShortQuickClip
       ? quickMaxInterval
       : Math.max(1.2, Math.min(15.0, Math.round(quickCutRange.max * 1.15 * 10) / 10))
     : isShortStoryClip
     ? storyMaxInterval
     : Math.max(3.0, Math.min(10.0, Math.round(roundedDuration * 0.35 * 10) / 10));
-  const minBudget = isQuickCut
+  const minBudget = targetPolicy
+    ? targetPolicy.minBudget
+    : isQuickCut
     ? isShortQuickClip
       ? quickMinInterval
       : Math.max(0.8, Math.min(maxBudget - 0.4, Math.round(quickCutRange.min * 0.9 * 10) / 10))
@@ -711,22 +1182,34 @@ export async function analyzeVideoHighlights({
     }
   };
 
-  const storyDurationRule = isShortStoryClip
+  const storyDurationRule = targetPolicy
+    ? `1. TARGET BUDGET: The user wants a longer final video. Total combined duration of all intervals from this clip MUST be roughly ${minBudget}s to ${maxBudget}s.\n2. KEEP IT WATCHABLE: Skip only idle, blurry, or repetitive parts. Longer continuous intervals are welcome.`
+    : isShortStoryClip
     ? `1. TARGET BUDGET (SHORT CLIP): Because this clip is short (${roundedDuration}s), pick the single best highlight interval of ${minBudget}s to ${maxBudget}s.\n2. MANDATORY MINIMUM: The user explicitly uploaded this clip to include it in their video. You MUST return AT LEAST 1 interval in 'segments' — NEVER return an empty 'segments' array.`
     : `1. TARGET BUDGET: Total combined duration of all highlight intervals MUST be roughly ${minBudget}s to ${maxBudget}s (about 20%~35% of total video length).\n2. DO NOT SELECT THE ENTIRE VIDEO: Selecting more than 50% of the video duration is an absolute FAILURE.`;
 
+  const storyObjective = targetPolicy
+    ? `Select the best ${targetPolicy.minCount} to ${targetPolicy.maxCount} intervals that tell the story of this clip.
+The final video is a longer vlog edit, so keep meaningful moments and cut out only boring buildup, idle frames, and shaky transitions.`
+    : `Select ONLY the absolute peak 1 to 3 CLIMAX/ACTION/DRAMATIC intervals.
+A highlight video MUST be concise, punchy, and condensed (cutting out all boring buildup, idle frames, and transitions).`;
+
+  const storyCountRule = targetPolicy
+    ? `3. INTERVAL COUNT (MANDATORY >= 1): Return ${targetPolicy.minCount} to ${targetPolicy.maxCount} intervals. NEVER return an empty 'segments' array.
+4. INDIVIDUAL INTERVAL LENGTH: Each interval MUST be between ${storyMinInterval} seconds and ${storyMaxInterval} seconds.`
+    : `3. INTERVAL COUNT (MANDATORY >= 1): Return 1 to 3 peak intervals (1 single climax interval is preferred; maximum 3). NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned.
+4. INDIVIDUAL INTERVAL LENGTH: Each interval MUST be between ${storyMinInterval} seconds and ${storyMaxInterval} seconds. NEVER return an interval longer than 5.0 seconds.`;
+
   const storyPrompt = `You are an elite cinematic video director and highlight editor.
 We have extracted ${frames.length} sequential keyframes from the video "${videoName}" (Total Duration: ${roundedDuration} seconds).
-Each keyframe is labeled with its exact timestamp in seconds.
+Each keyframe is labeled with its exact timestamp in seconds.${twoPassRegions ? `\n${buildRegionNote(twoPassRegions)}` : ''}
 
 YOUR OBJECTIVE:
-Select ONLY the absolute peak 1 to 3 CLIMAX/ACTION/DRAMATIC intervals.
-A highlight video MUST be concise, punchy, and condensed (cutting out all boring buildup, idle frames, and transitions).
+${storyObjective}
 
 STRICT DURATION & SELECTION RULES:
 ${storyDurationRule}
-3. INTERVAL COUNT (MANDATORY >= 1): Return 1 to 3 peak intervals (1 single climax interval is preferred; maximum 3). NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned.
-4. INDIVIDUAL INTERVAL LENGTH: Each interval MUST be between ${storyMinInterval} seconds and ${storyMaxInterval} seconds. NEVER return an interval longer than 5.0 seconds.
+${storyCountRule}
 5. NO OVERLAPPING: Intervals MUST NOT overlap.
 ${getLanguageRule(locale)}
 8. Analyze human faces and main subject position in these keyframes to choose 'cropPosition' (for vertical source videos that get cropped into a wide 16:9 frame):
@@ -741,6 +1224,9 @@ ${getLanguageRule(locale)}
    Carefully inspect all keyframes and choose the single absolute best, clearest, most emotional, and photogenic keyframe moment for the YouTube thumbnail.
    - 'bestThumbnailTimestamp': exact timestamp (seconds) of that single best keyframe.
    - 'bestThumbnailReason': a concise phrase in the requested language explaining why this frame was chosen as the thumbnail (e.g. '가장 생동감 넘치고 환하게 웃는 표정', '압도적인 액션의 결정적 순간').
+   SCORING (used to pick the best moments across all of the user's clips):
+   - 'clipInterest': 0.0-1.0 for this WHOLE clip (0.2 = idle or accidental recording, 0.9 = packed with great moments).
+   - 'score' on EVERY segment: 0.0-1.0, how strong that moment is. Use the full range; do not give every segment the same score.
 10. Output MUST BE strictly valid JSON with NO commentary or markdown formatting.
 
 Format:
@@ -748,13 +1234,16 @@ Format:
   "videoTitle": "Catchy YouTube Video Title",
   "bestThumbnailTimestamp": 3.8,
   "bestThumbnailReason": "가장 생동감 넘치고 환하게 웃는 표정",
+  "clipInterest": 0.8,
   "segments": [
-    {"start": 3.2, "end": 6.5, "reason": "Joyful smiling climax", "cropPosition": "top", "horizontalPosition": "center"}
+    {"start": 3.2, "end": 6.5, "reason": "Joyful smiling climax", "score": 0.9, "cropPosition": "top", "horizontalPosition": "center"}
   ]
 }`;
 
   const quickCutBudgetRule = isShortQuickClip
     ? `4. TARGET BUDGET (SHORT CLIP): Because this clip is short (${roundedDuration}s), pick 1 best cut of ${minBudget}s to ${maxBudget}s. NEVER return an empty 'segments' array.`
+    : targetPolicy
+    ? `4. TARGET BUDGET: Total combined duration MUST be roughly ${minBudget}s to ${maxBudget}s (the user wants a longer final video).`
     : `4. TARGET BUDGET: Total combined duration MUST be roughly ${minBudget}s to ${maxBudget}s. Selecting more than 50% of the video duration is an absolute FAILURE.`;
 
   const quickCutPrompt = `You are an elite quick-cut montage editor.
@@ -763,7 +1252,7 @@ Each keyframe is labeled with its exact timestamp in seconds.
 
 YOUR OBJECTIVE:
 Build a fast, rhythmic 1-second-cut highlight montage from the most distinct, expressive, and visually interesting moments.
-A short video may only produce 1-2 cuts, but a longer video MUST produce more cuts (up to 12) instead of one long scene.
+A short video may only produce 1-2 cuts, but a longer video MUST produce more cuts (up to ${Math.max(12, quickCutRange.max)}) instead of one long scene.
 
 STRICT DURATION & SELECTION RULES:
 1. INTERVAL COUNT (MANDATORY >= 1): Return between ${quickCutRange.min} and ${quickCutRange.max} intervals for this ${roundedDuration}-second video. NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned. Never collapse a long video into only 1-2 cuts either.
@@ -787,6 +1276,9 @@ ${getLanguageRule(locale)}
    Carefully inspect all keyframes and choose the single absolute best, clearest, most emotional, and photogenic keyframe moment for the YouTube thumbnail.
    - 'bestThumbnailTimestamp': exact timestamp (seconds) of that single best keyframe.
    - 'bestThumbnailReason': a concise phrase in the requested language explaining why this frame was chosen as the thumbnail (e.g. '가장 생동감 넘치고 환하게 웃는 표정', '압도적인 액션의 결정적 순간').
+   SCORING (used to pick the best moments across all of the user's clips):
+   - 'clipInterest': 0.0-1.0 for this WHOLE clip (0.2 = idle or accidental recording, 0.9 = packed with great moments).
+   - 'score' on EVERY segment: 0.0-1.0, how strong that moment is. Use the full range; do not give every segment the same score.
 10. Output MUST BE strictly valid JSON with NO commentary or markdown formatting.
 
 Format:
@@ -794,262 +1286,21 @@ Format:
   "videoTitle": "Catchy YouTube Video Title",
   "bestThumbnailTimestamp": 3.8,
   "bestThumbnailReason": "가장 생동감 넘치고 환하게 웃는 표정",
+  "clipInterest": 0.8,
   "segments": [
-    {"start": 3.2, "end": 4.2, "reason": "Joyful smile", "cropPosition": "top", "horizontalPosition": "center"},
-    {"start": 7.8, "end": 8.8, "reason": "Tiny happy steps", "cropPosition": "center", "horizontalPosition": "center"}
+    {"start": 3.2, "end": 4.2, "reason": "Joyful smile", "score": 0.9, "cropPosition": "top", "horizontalPosition": "center"},
+    {"start": 7.8, "end": 8.8, "reason": "Tiny happy steps", "score": 0.6, "cropPosition": "center", "horizontalPosition": "center"}
   ]
 }`;
 
   const prompt = isQuickCut ? quickCutPrompt : storyPrompt;
 
-  const baseUrl = config.baseUrl.replace(/\/+$/, '');
-  const url = `${baseUrl}/v1/chat/completions`;
-
-  // 메시지 본문 구성: 텍스트 프롬프트 + 프레임별 타임스탬프 & image_url
-  const messageContent: Array<Record<string, unknown>> = [
-    { type: 'text', text: prompt },
-  ];
-
-  for (let i = 0; i < frames.length; i++) {
-    const f = frames[i];
-    messageContent.push({
-      type: 'text',
-      text: `[Frame #${i + 1} at timestamp ${f.timestamp.toFixed(1)}s]`,
-    });
-    messageContent.push({
-      type: 'image_url',
-      image_url: { url: f.dataUrl },
-    });
-  }
-
-  // 사용자 직접 입력 API 키(BYOK) 확인
-  // 명시적으로 전달된 설정은 항상 사용하고, 로컬 스토리지 설정은 BYOK 모드가 활성일 때만 사용한다.
-  // 무료 게이트웨이 모델을 선택한 뒤에는 저장된 키가 있어도 선택한 모델로 분석한다.
-  const activeUserKeyConfig = userApiKeyConfig !== undefined
-    ? userApiKeyConfig
-    : (isByokActive() ? getStoredUserApiKeyConfig() : null);
-  const customHeaders: Record<string, string> = {};
-  const hasUserKey = Boolean(activeUserKeyConfig?.apiKey?.trim());
-
-  const defaultModelId = FALLBACK_VIDEO_MODELS[0]?.id || 'thinkingmachines/inkling-small:free';
-  const effectiveModel = hasUserKey
-    ? (activeUserKeyConfig?.model?.trim() || model || 'gpt-4o-mini')
-    : (model || defaultModelId);
-
-  // ── 자체 분석 대기열(reportist-analyzer) 우선 시도 ──
-  // BYOK 사용자는 본인 키로 직접 호출해야 하므로 대기열을 건너뛴다.
-  if (useQueue && !hasUserKey && isAnalyzerQueueEnabled() && Date.now() >= queueCooldownUntil) {
-    let enqueuedJobId: string | null = null;
-    try {
-      const enqueued = await enqueueVideoToAnalyzerQueue({
-        videoName,
-        videoDuration: roundedDuration,
-        frames,
-        locale,
-        model: effectiveModel,
-        prompt,
-        reasoningEffort,
-        priority: 10,
-        signal,
-      });
-      enqueuedJobId = enqueued.job_id;
-
-      onQueueUpdate?.({
-        jobId: enqueued.job_id,
-        status: enqueued.status,
-        queuePosition: enqueued.queue_position,
-        estimatedWaitSec: enqueued.estimated_wait_sec,
-        progress: enqueued.progress || 0,
-        message: enqueued.progress_message,
-      });
-
-      const { analysis } = await pollVideoAnalysisFromQueue({
-        jobId: enqueued.job_id,
-        signal,
-        onActivity,
-        onQueueUpdate,
-      });
-
-      const hasUsableAnalysis =
-        Boolean(analysis) &&
-        (Boolean(analysis?.rawText) ||
-          (Array.isArray(analysis?.segments) && analysis!.segments!.length > 0));
-      if (!hasUsableAnalysis) {
-        throw new Error('대기열 응답에 사용할 수 있는 분석 결과가 없습니다.');
-      }
-
-      const rawQueueContent = analysis?.rawText
-        ? analysis.rawText
-        : JSON.stringify(analysis);
-
-      return parseAndValidateSegments(
-        rawQueueContent,
-        roundedDuration,
-        videoId,
-        videoName,
-        metadataDate,
-        latitude,
-        longitude,
-        locationName,
-        highlightMode
-      );
-    } catch (queueErr: unknown) {
-      if (signal?.aborted) throw queueErr;
-
-      // 등록 자체가 실패한 경우(서버 슬립/미배포/네트워크)에만 잠시 대기열을 비활성화한다.
-      if (!enqueuedJobId) {
-        queueCooldownUntil = Date.now() + 60_000;
-      }
-
-      const reason = queueErr instanceof Error ? queueErr.message : String(queueErr);
-      console.warn('[GatewayClient] 분석 대기열 사용 불가, 게이트웨이 직접 호출로 전환:', reason);
-      onQueueFallback?.(reason);
-    }
-  }
-
-  if (hasUserKey && activeUserKeyConfig) {
-    customHeaders['X-User-Api-Key'] = activeUserKeyConfig.apiKey.trim();
-    customHeaders['X-User-Provider'] = activeUserKeyConfig.provider;
-    if (activeUserKeyConfig.model?.trim()) {
-      customHeaders['X-User-Model'] = activeUserKeyConfig.model.trim();
-    }
-    if (activeUserKeyConfig.baseUrl?.trim()) {
-      customHeaders['X-User-Base-Url'] = activeUserKeyConfig.baseUrl.trim();
-    }
-  }
-
-  const callbacks: VideoAnalysisStreamCallbacks = {
-    onStreamOpen,
-    onReasoningDelta,
-    onContentDelta,
-    onFallback,
-    onActivity,
-  };
-
-  // 모델 후보군 구성: 사용자 키인 경우 해당 모델 1개만 시도, 게이트웨이 무료인 경우 폴백 모델 순환
-  const fallbackModelIds = FALLBACK_VIDEO_MODELS.map((m) => m.id);
-  const candidateModels = hasUserKey
-    ? [effectiveModel]
-    : Array.from(new Set([effectiveModel, ...fallbackModelIds])).slice(0, 3);
-
-  let rawContent = '';
-  let streamedReasoning = '';
-  let lastError: Error | null = null;
-
-  for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
-    if (signal?.aborted) break;
-
-    const currentModel = candidateModels[mIdx];
-    const isRetry = mIdx > 0;
-    if (isRetry) {
-      const nextModelName = currentModel.replace(':free', '');
-      onFallback?.(
-        `AI 게이트웨이 일시 과부하/지연 감지로 대체 모델(${nextModelName})로 자동 전환합니다.`
-      );
-      // 짧은 지수 백오프
-      await new Promise((r) => setTimeout(r, 600));
-      if (signal?.aborted) break;
-    }
-
-    const requestBody: Record<string, unknown> = {
-      model: currentModel,
-      messages: [
-        {
-          role: 'user',
-          content: messageContent,
-        },
-      ],
-      temperature: 0.2,
-      // P0: 루프 밖 공통 requestBody와 동일하게 ZDR(데이터 미보관) 플래그를 유지해야 한다.
-      // 이전에는 루프 안 requestBody가 이를 덮어써 랜딩의 프라이버시 약속이 깨졌다.
-      data_collection: 'deny',
-      zdr: true,
-    };
-
-    if (reasoningEffort && reasoningEffort !== 'none') {
-      requestBody.reasoning_effort = reasoningEffort;
-    }
-
-    let streamFailure: string | null = null;
-    let isServerUnavailable = false;
-
-    // 1) 실시간 스트리밍 시도
-    const hasNonEmptySegments = (text: string): boolean => {
-      const arr = extractSegmentArray(text);
-      return Array.isArray(arr) && arr.length > 0;
-    };
-
-    try {
-      const streamed = await requestAnalysisStream(url, config, requestBody, signal, callbacks, customHeaders);
-      rawContent = streamed.content;
-      streamedReasoning = streamed.reasoning;
-
-      // 본문이 비었거나 유효한 구간이 1개도 없으면 일반 요청으로 재시도
-      if (!hasNonEmptySegments(rawContent)) {
-        streamFailure = rawContent.trim()
-          ? '스트림 응답에 유효한 하이라이트 구간이 없어요.'
-          : '스트림 응답 본문이 비어 있어요.';
-      } else {
-        // 성공적으로 유효한 JSON 세그먼트를 획득함!
-        break;
-      }
-    } catch (err: unknown) {
-      if (signal?.aborted) throw err;
-      const errMsg = err instanceof Error ? err.message : String(err);
-      lastError = err instanceof Error ? err : new Error(errMsg);
-
-      // 503, 502, 504, 429, 네트워크 단절, 스트림 정체(Stall), 타임아웃 판별
-      if (
-        errMsg.includes('503') ||
-        errMsg.includes('502') ||
-        errMsg.includes('504') ||
-        errMsg.includes('429') ||
-        errMsg.includes('overloaded') ||
-        errMsg.includes('rate limit') ||
-        errMsg.includes('Failed to fetch') ||
-        errMsg.includes('NetworkError') ||
-        errMsg.includes('지연') ||
-        errMsg.includes('시간 초과') ||
-        errMsg.includes('Stall') ||
-        errMsg.includes('timeout')
-      ) {
-        isServerUnavailable = true;
-        console.warn(`[GatewayClient] 모델 ${currentModel} 서버 과부하/네트워크 지연 감지 -> 다음 대체 모델로 전환 시도`);
-        continue;
-      }
-
-      streamFailure = errMsg;
-    }
-
-    // 2) 스트림이 실패한 경우 (503이 아닌 JSON 파싱이나 스트림 단절 등의 경우) 동일 모델로 비스트리밍 폴백
-    if (!isServerUnavailable && streamFailure && !signal?.aborted) {
-      try {
-        onFallback?.(streamFailure);
-        rawContent = await requestAnalysisNonStreaming(url, config, requestBody, signal, customHeaders);
-        if (hasNonEmptySegments(rawContent)) {
-          // 비스트리밍으로 성공!
-          break;
-        }
-      } catch (nbErr: unknown) {
-        if (signal?.aborted) throw nbErr;
-        const nbMsg = nbErr instanceof Error ? nbErr.message : String(nbErr);
-        lastError = nbErr instanceof Error ? nbErr : new Error(nbMsg);
-        console.warn(`[GatewayClient] 모델 ${currentModel} 비스트리밍 요청 실패:`, nbMsg);
-      }
-    }
-  }
-
-  // 3) 모든 AI 모델 시도 실패 시: 영상 제작 파이프라인 중단 방지를 위한 스마트 로컬 폴백 자동 적용
-  const finalRawSegments = extractSegmentArray(rawContent);
-  if (!rawContent.trim() || !Array.isArray(finalRawSegments) || finalRawSegments.length === 0) {
-    console.warn(
-      '[GatewayClient] AI 모델 응답 획득 실패 (503 또는 타임아웃). 최적 스마트 로컬 클라이맥스 구간으로 자동 복구합니다.',
-      lastError
-    );
-    onFallback?.(
-      'AI 게이트웨이 일시 장애(503)로 인해 최적 스마트 로컬 클라이맥스 구간으로 자동 대체 구성했습니다.'
-    );
-  }
+  const rawContent = await runPrompt(
+    prompt,
+    frames,
+    { onStreamOpen, onReasoningDelta, onContentDelta, onFallback, onActivity, onQueueUpdate, onQueueFallback },
+    useQueue
+  );
 
   // JSON 파싱 및 구간 검증
   return parseAndValidateSegments(
@@ -1061,7 +1312,8 @@ Format:
     latitude,
     longitude,
     locationName,
-    highlightMode
+    highlightMode,
+    targetSeconds
   );
 }
 
@@ -1071,14 +1323,23 @@ type RawSegmentItem = {
   reason?: string;
   cropPosition?: 'top' | 'center' | 'bottom' | string;
   horizontalPosition?: 'left' | 'center' | 'right' | string;
+  /** 제안 0010: 0~1 컷 강도 */
+  score?: number | string;
 };
 
 export interface ParsedAnalysisPayload {
   videoTitle?: string;
   bestThumbnailTimestamp?: number;
   bestThumbnailReason?: string;
+  /** 제안 0010: 0~1 영상 전체 흥미도 */
+  clipInterest?: number;
   segments: RawSegmentItem[];
 }
+
+const toUnit = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : undefined;
+};
 
 // LLM 응답에서 JSON 객체 또는 배열을 안전하게 추출
 export function extractAnalysisData(rawText: string): ParsedAnalysisPayload | null {
@@ -1096,6 +1357,7 @@ export function extractAnalysisData(rawText: string): ParsedAnalysisPayload | nu
         videoTitle: typeof parsed.videoTitle === 'string' ? parsed.videoTitle : typeof parsed.title === 'string' ? parsed.title : undefined,
         bestThumbnailTimestamp: typeof parsed.bestThumbnailTimestamp === 'number' ? parsed.bestThumbnailTimestamp : undefined,
         bestThumbnailReason: typeof parsed.bestThumbnailReason === 'string' ? parsed.bestThumbnailReason.trim() : typeof parsed.thumbnailReason === 'string' ? parsed.thumbnailReason.trim() : undefined,
+        clipInterest: toUnit(parsed.clipInterest),
         segments: segs as RawSegmentItem[],
       };
     }
@@ -1114,6 +1376,7 @@ export function extractAnalysisData(rawText: string): ParsedAnalysisPayload | nu
           videoTitle: typeof parsed.videoTitle === 'string' ? parsed.videoTitle : typeof parsed.title === 'string' ? parsed.title : undefined,
           bestThumbnailTimestamp: typeof parsed.bestThumbnailTimestamp === 'number' ? parsed.bestThumbnailTimestamp : undefined,
           bestThumbnailReason: typeof parsed.bestThumbnailReason === 'string' ? parsed.bestThumbnailReason.trim() : typeof parsed.thumbnailReason === 'string' ? parsed.thumbnailReason.trim() : undefined,
+          clipInterest: toUnit(parsed.clipInterest),
           segments: segs as RawSegmentItem[],
         };
       }
@@ -1154,7 +1417,8 @@ export function parseAndValidateSegments(
   latitude?: number,
   longitude?: number,
   locationName?: string,
-  highlightMode: HighlightMode = 'story'
+  highlightMode: HighlightMode = 'story',
+  targetSeconds?: number
 ): HighlightSegment[] {
   const safeDuration =
     Number.isFinite(totalDuration) && totalDuration > 0
@@ -1163,6 +1427,13 @@ export function parseAndValidateSegments(
   const analysisData = extractAnalysisData(rawText);
   const parsed: RawSegmentItem[] = analysisData?.segments ?? [];
   const isQuickCut = highlightMode === 'quick-cut';
+  // 제안 0006: 목표 예산이 있으면 트리밍/총량 상한을 정책에서 읽는다 (없으면 베이스라인 값)
+  const targetPolicy =
+    typeof targetSeconds === 'number' && targetSeconds > 0
+      ? getTargetSegmentPolicy(targetSeconds, safeDuration, highlightMode)
+      : null;
+  const trimAbove = targetPolicy ? targetPolicy.trimAbove : isQuickCut ? 1.6 : 5.5;
+  const trimTo = targetPolicy ? targetPolicy.trimTo : isQuickCut ? 1.0 : 4.0;
 
   // story는 기본 1.2초, 1초 컷 모드는 기본 0.6초. 짧은 클립(<= 3.5s)은 비율에 맞춰 유연하게 허용한다.
   const minSegmentDuration = isQuickCut
@@ -1186,16 +1457,16 @@ export function parseAndValidateSegments(
 
       if (isQuickCut) {
         // 1초 컷 모드: AI가 1.5초 넘게 길게 반환하면 중앙 기준 1.0초로 자동 트리밍
-        if (end - start > 1.6) {
+        if (end - start > trimAbove) {
           const mid = (start + end) / 2;
-          start = Math.max(0, Math.min(Math.max(0, safeDuration - 0.1), Math.round((mid - 0.5) * 10) / 10));
-          end = Math.min(safeDuration, Math.round((start + 1.0) * 10) / 10);
+          start = Math.max(0, Math.min(Math.max(0, safeDuration - 0.1), Math.round((mid - trimTo / 2) * 10) / 10));
+          end = Math.min(safeDuration, Math.round((start + trimTo) * 10) / 10);
         }
-      } else if (end - start > 5.5) {
-        // 감성 하이라이트: 단일 구간이 5.5초를 초과하면 클라이맥스 중심 4.0초로 트리밍
+      } else if (end - start > trimAbove) {
+        // 감성 하이라이트: 단일 구간이 상한(기본 5.5초)을 넘으면 클라이맥스 중심(기본 4.0초)으로 트리밍
         const mid = (start + end) / 2;
-        start = Math.max(0, Math.round((mid - 2.0) * 10) / 10);
-        end = Math.min(safeDuration, Math.round((mid + 2.0) * 10) / 10);
+        start = Math.max(0, Math.round((mid - trimTo / 2) * 10) / 10);
+        end = Math.min(safeDuration, Math.round((mid + trimTo / 2) * 10) / 10);
       }
 
       // AI가 분석한 주요 인물 위치에 따른 16:9 크롭 오프셋 (얼굴/시선 보호)
@@ -1230,6 +1501,7 @@ export function parseAndValidateSegments(
         end: roundedEnd,
         duration: segDuration,
         reason: sceneReason,
+        score: toUnit(item.score) ?? 0.5,
         cropOffsetYRatio,
         cropOffsetXRatio,
         subtitleDate: metadataDate || '',
@@ -1293,6 +1565,7 @@ export function parseAndValidateSegments(
         prev.end = Math.max(prev.end, seg.end);
         prev.duration = Math.round((prev.end - prev.start) * 10) / 10;
         prev.reason = `${prev.reason} + ${seg.reason}`;
+        prev.score = Math.max(prev.score ?? 0.5, seg.score ?? 0.5);
       } else {
         mergedSegments.push(seg);
       }
@@ -1302,7 +1575,9 @@ export function parseAndValidateSegments(
   // 총 하이라이트 길이 상한
   // - story: 영상의 45% 또는 12초
   // - quick-cut: 1초 컷을 여러 개 유지할 수 있도록 영상의 50% 또는 15초
-  const maxAllowedTotal = isQuickCut
+  const maxAllowedTotal = targetPolicy
+    ? targetPolicy.maxAllowedTotal
+    : isQuickCut
     ? Math.max(2.0, Math.min(15.0, safeDuration * 0.5))
     : Math.max(3.5, Math.min(12.0, safeDuration * 0.45));
   while (
@@ -1317,8 +1592,12 @@ export function parseAndValidateSegments(
   if (mergedSegments.length === 0) {
     if (isQuickCut) {
       // 1초 컷 폴백: 영상 길이에 비례해 균등 간격의 1초 컷을 자동 생성한다.
-      const range = getQuickCutTargetCountRange(safeDuration);
-      const estimatedCount = Math.max(1, Math.ceil(safeDuration / 6));
+      const range = targetPolicy
+        ? { min: targetPolicy.minCount, max: targetPolicy.maxCount }
+        : getQuickCutTargetCountRange(safeDuration);
+      const estimatedCount = targetPolicy
+        ? targetPolicy.maxCount
+        : Math.max(1, Math.ceil(safeDuration / 6));
       const fallbackCount = Math.max(range.min, Math.min(range.max, estimatedCount));
       const minQuickFallback = Math.min(0.5, Math.max(0.1, Math.round(safeDuration * 0.4 * 10) / 10));
       const fallbackClipDuration = Math.min(
@@ -1350,6 +1629,7 @@ export function parseAndValidateSegments(
           end: fallbackEnd,
           duration: Math.round((fallbackEnd - fallbackStart) * 10) / 10,
           reason: 'AI 1초 컷 (자동 선정)',
+          score: 0.3, // 제안 0010: 스마트 폴백은 실제 AI 선택에 밀린다
           cropOffsetYRatio: 0.2,
           cropOffsetXRatio: 0.5,
           subtitleDate: metadataDate || '',
@@ -1361,10 +1641,13 @@ export function parseAndValidateSegments(
       }
     } else {
       const minStoryFallback = Math.min(2.0, Math.max(0.2, Math.round(safeDuration * 0.6 * 10) / 10));
-      const fallbackDuration = Math.min(
-        safeDuration,
-        Math.min(4.5, Math.max(minStoryFallback, Math.round(safeDuration * 0.25 * 10) / 10))
-      );
+      // 목표 예산이 있으면 예산 길이만큼 한 구간을 잡고, 나머지는 fitSegmentsToTarget이 맞춘다.
+      const fallbackDuration = targetPolicy
+        ? Math.min(safeDuration, Math.max(minStoryFallback, targetPolicy.minBudget))
+        : Math.min(
+            safeDuration,
+            Math.min(4.5, Math.max(minStoryFallback, Math.round(safeDuration * 0.25 * 10) / 10))
+          );
       const fallbackStart = Math.max(
         0,
         Math.min(
@@ -1385,6 +1668,7 @@ export function parseAndValidateSegments(
           end: fallbackEnd,
           duration: Math.round((fallbackEnd - fallbackStart) * 10) / 10,
           reason: 'AI 핵심 클라이맥스 구간 (자동 선정)',
+          score: 0.3, // 제안 0010: 스마트 폴백은 실제 AI 선택에 밀린다
           cropOffsetYRatio: 0.2,
           cropOffsetXRatio: 0.5,
           subtitleDate: metadataDate || '',
@@ -1408,6 +1692,7 @@ export function parseAndValidateSegments(
       end: guaranteedEnd,
       duration: Math.round(guaranteedEnd * 10) / 10,
       reason: isQuickCut ? 'AI 1초 컷 (자동 선정)' : 'AI 핵심 클라이맥스 구간 (자동 선정)',
+      score: 0.3, // 제안 0010: 스마트 폴백은 실제 AI 선택에 밀린다
       cropOffsetYRatio: 0.2,
       cropOffsetXRatio: 0.5,
       subtitleDate: metadataDate || '',
@@ -1437,6 +1722,12 @@ export function parseAndValidateSegments(
     mergedSegments[0]?.subtitleTitle ||
     mergedSegments[0]?.reason ||
     'AI가 추천한 베스트 순간';
+
+  // 제안 0010: 영상 흥미도는 이 영상의 모든 컷에 붙인다 (전체 선택이 영상 단위로 읽는다)
+  const clipInterest = analysisData?.clipInterest;
+  if (typeof clipInterest === 'number') {
+    for (const seg of mergedSegments) seg.clipInterest = clipInterest;
+  }
 
   Object.assign(mergedSegments, {
     suggestedTitle: resolvedTitle,

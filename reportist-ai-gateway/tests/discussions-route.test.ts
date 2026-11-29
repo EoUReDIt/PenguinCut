@@ -1,7 +1,8 @@
 // tests/discussions-route.test.ts - /v1/discussions/prepare 검색어 추출 및 브리핑 테스트
 
-import { describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { app } from '../src/app.ts';
+import { env } from '../src/config/env.ts';
 import {
   type DiscussionPrepPayload,
   buildNewsSearchQuery,
@@ -18,6 +19,15 @@ function makeChatResponse(content: string): ChatResponse {
     usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
   };
 }
+
+// 제안 0011: 인증 훅이 실제로 라우트에 걸리므로 테스트도 시크릿을 보낸다.
+const savedSecret = env.gatewaySecret;
+beforeAll(() => {
+  env.gatewaySecret = savedSecret || 'test-secret';
+});
+afterAll(() => {
+  env.gatewaySecret = savedSecret;
+});
 
 describe('buildNewsSearchQuery', () => {
   it('prefers keyword and context tokens instead of conversational sentences', () => {
@@ -75,7 +85,10 @@ describe('POST /v1/discussions/prepare', () => {
       const response = await app.handle(
         new Request('http://localhost/v1/discussions/prepare', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${env.gatewaySecret}`,
+          },
           body: JSON.stringify({
             topic: '요즘 폰 가격이 예상보다 훨씬 비싸졌대. 다음엔 어떤 폰을 고를래?',
             context: '메모리 가격 상승과 공시지원금 축소',
@@ -99,7 +112,10 @@ describe('POST /v1/discussions/prepare', () => {
     const response = await app.handle(
       new Request('http://localhost/v1/discussions/prepare', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${env.gatewaySecret}`,
+        },
         body: JSON.stringify({
           topic: '오늘의 주요 소식 어떻게 생각해?',
           keyword: '음주운전',

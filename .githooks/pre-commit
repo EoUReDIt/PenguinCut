@@ -28,6 +28,14 @@ if printf '%s\n' "$ADDED_LINES" | grep -Eq "$SECRET_PATTERN"; then
   exit 1
 fi
 
+# 제안 0011: 클라이언트 코드에 게이트웨이 시크릿 리터럴(16자 이상)을 다시 넣지 못하게 막는다.
+CLIENT_ADDED="$(git diff --cached --unified=0 -- 'reportist-video/src' 'reportist-game/src' 'reportist-chat/src' | grep -E '^\+[^+]' || true)"
+if printf '%s\n' "$CLIENT_ADDED" | grep -Eiq "(gateway_?secret|gatewaySecret)[A-Za-z_]*['\"]?[[:space:]]*[:=][[:space:]]*['\"][A-Za-z0-9_+/=-]{16,}['\"]"; then
+  echo "[pre-commit] BLOCKED: Gateway secret literal in client code (proposal 0011)." >&2
+  echo "Client bundles must not carry a gateway secret; the gateway accepts allowed Origins instead." >&2
+  exit 1
+fi
+
 # ---------------------------------------------------------------------------
 # 2. Per-service fast staged checks (ratchet lint + typecheck)
 # ---------------------------------------------------------------------------

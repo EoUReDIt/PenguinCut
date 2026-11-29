@@ -13,6 +13,10 @@ import {
 import { useI18n } from '../../i18n/index.tsx';
 import { CURRENT_APP_VERSION } from '../../data/appVersion.ts';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock.ts';
+import { getStoredSnapCuts, setStoredSnapCuts } from '../../services/shotBoundary.ts';
+import { getStoredSpeechSafeCuts, setStoredSpeechSafeCuts } from '../../services/audioCutAnalysis.ts';
+import { getStoredTwoPassSampling, setStoredTwoPassSampling } from '../../services/twoPassSampling.ts';
+import { getStoredBalanceClips, setStoredBalanceClips } from '../../services/highlightSelection.ts';
 import {
   formatDateByPattern,
   getStoredAutoSortByRecordedTime,
@@ -34,6 +38,12 @@ import {
   setStoredHighlightMode,
 } from '../../services/highlightModeStorage.ts';
 import {
+  TARGET_LENGTH_OPTIONS,
+  getStoredTargetLength,
+  setStoredTargetLength,
+  type TargetLength,
+} from '../../services/highlightPolicy.ts';
+import {
   getStoredSubtitleTone,
   setStoredSubtitleTone,
 } from '../../services/subtitleRefineService.ts';
@@ -47,6 +57,7 @@ import {
   type AnimalSpecies,
 } from './penguin-stage/species.ts';
 import { Tooltip } from '../ui/Tooltip.tsx';
+import { AiBackendSettings } from './AiBackendSettings.tsx';
 
 // 무거운 콘텐츠는 해당 섹션을 처음 열 때만 로드한다.
 const PatchNotesContent = lazy(() =>
@@ -121,7 +132,12 @@ export const StudioV2SettingsModal = ({
   const [activeSection, setActiveSection] = useState<SettingsSection>('ai');
   const [highlightMode, setHighlightMode] = useState<HighlightMode>(getStoredHighlightMode);
   const [subtitleTone, setSubtitleTone] = useState<SubtitleTone>(getStoredSubtitleTone);
+  const [targetLength, setTargetLength] = useState<TargetLength>(getStoredTargetLength);
   const [autoSort, setAutoSort] = useState<boolean>(getStoredAutoSortByRecordedTime);
+  const [snapCuts, setSnapCuts] = useState<boolean>(getStoredSnapCuts);
+  const [speechSafe, setSpeechSafe] = useState<boolean>(getStoredSpeechSafeCuts);
+  const [twoPass, setTwoPass] = useState<boolean>(getStoredTwoPassSampling);
+  const [balanceClips, setBalanceClips] = useState<boolean>(getStoredBalanceClips);
   const [showDate, setShowDate] = useState<boolean>(getStoredShowDate);
   const [showSubtitle, setShowSubtitle] = useState<boolean>(getStoredShowSubtitle);
   const [showTitle, setShowTitle] = useState<boolean>(showTitleProp);
@@ -139,8 +155,13 @@ export const StudioV2SettingsModal = ({
     if (!isOpen) return;
     setActiveSection('ai');
     setHighlightMode(getStoredHighlightMode());
+    setTargetLength(getStoredTargetLength());
     setSubtitleTone(getStoredSubtitleTone());
     setAutoSort(getStoredAutoSortByRecordedTime());
+    setSnapCuts(getStoredSnapCuts());
+    setSpeechSafe(getStoredSpeechSafeCuts());
+    setTwoPass(getStoredTwoPassSampling());
+    setBalanceClips(getStoredBalanceClips());
     setShowDate(getStoredShowDate());
     setShowSubtitle(getStoredShowSubtitle());
     setShowTitle(showTitlePropRef.current);
@@ -176,6 +197,20 @@ export const StudioV2SettingsModal = ({
     setStoredHighlightMode(mode);
     setHighlightMode(mode);
     onHighlightModeChange?.(mode);
+  };
+
+  // 제안 0006: 완성 영상 전체 목표 길이 (30초~3분, '자동'은 기존 짧은 하이라이트)
+  const targetLengthLabel = (value: TargetLength) =>
+    value === 'auto'
+      ? ui('자동')
+      : value % 60 === 0
+      ? ui('{n}분', { n: value / 60 })
+      : ui('{n}초', { n: value });
+
+  const chooseTargetLength = (value: TargetLength) => {
+    setStoredTargetLength(value);
+    setTargetLength(value);
+    onChange?.();
   };
 
   const chooseTone = (tone: SubtitleTone) => {
@@ -335,6 +370,26 @@ export const StudioV2SettingsModal = ({
 
             <div className="sv2-settings-row">
               <div className="sv2-settings-row-text">
+                <strong>{ui('완성 영상 길이')}</strong>
+              </div>
+              <div className="sv2-settings-chips">
+                {TARGET_LENGTH_OPTIONS.map((value) => (
+                  <button
+                    key={String(value)}
+                    type="button"
+                    className="sv2-settings-chip"
+                    data-active={targetLength === value}
+                    aria-pressed={targetLength === value}
+                    onClick={() => chooseTargetLength(value)}
+                  >
+                    {targetLengthLabel(value)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
                 <strong>{t('settingsModal.autoSortByRecordedDate')}</strong>
                 <span>{t('settingsModal.autoSortByRecordedDateDesc')}</span>
               </div>
@@ -351,6 +406,89 @@ export const StudioV2SettingsModal = ({
                 }}
               />
             </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('컷을 장면 전환에 맞추기')}</strong>
+                <span>{ui('컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={snapCuts}
+                data-testid="settings-snap-cuts"
+                aria-label={ui('컷을 장면 전환에 맞추기')}
+                onClick={() => {
+                  const next = !snapCuts;
+                  setSnapCuts(next);
+                  setStoredSnapCuts(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('말 중간에 자르지 않기')}</strong>
+                <span>{ui('컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={speechSafe}
+                data-testid="settings-speech-safe-cuts"
+                aria-label={ui('말 중간에 자르지 않기')}
+                onClick={() => {
+                  const next = !speechSafe;
+                  setSpeechSafe(next);
+                  setStoredSpeechSafeCuts(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('긴 영상은 두 번 나눠 분석하기')}</strong>
+                <span>{ui('1분이 넘는 영상은 먼저 전체를 훑어 유망한 구간을 고른 뒤, 그 구간만 자세히 분석해요. 스토리 모드에서 AI 요청이 한 번 더 들어가요.')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={twoPass}
+                data-testid="settings-two-pass"
+                aria-label={ui('긴 영상은 두 번 나눠 분석하기')}
+                onClick={() => {
+                  const next = !twoPass;
+                  setTwoPass(next);
+                  setStoredTwoPassSampling(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('영상마다 고르게 나누기')}</strong>
+                <span>{ui('켜면 영상 길이에 비례해 시간을 나눠요. 끄면 영상 여러 개 중 좋은 장면이 많은 영상에 시간을 더 주고, 지루한 영상은 줄이거나 빼요 (목표 길이를 정했을 때).')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={balanceClips}
+                data-testid="settings-balance-clips"
+                aria-label={ui('영상마다 고르게 나누기')}
+                onClick={() => {
+                  const next = !balanceClips;
+                  setBalanceClips(next);
+                  setStoredBalanceClips(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <h4 className="sv2-settings-subhead">{ui('AI 백엔드')}</h4>
+            <AiBackendSettings onChange={onChange} />
           </section>
 
           <section className="sv2-settings-section" hidden={activeSection !== 'subtitle'}>

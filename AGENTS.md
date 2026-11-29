@@ -13,7 +13,7 @@ After modifying code in any service, run its verification commands yourself and 
 | `reportist-analyzer/` | Python 3.11+, FastAPI, pytest, Ruff | `pytest -q` (+ `ruff check <changed-files>`) |
 | `reportist-chat/` | Vite, React 19, TS, oxlint | `npm run lint && npm run typecheck` |
 | `reportist-game/` | Vite, React 19, TS | `npm run typecheck` |
-| `reportist-video/` | Vite, React 19, TS | `npm run typecheck` |
+| `reportist-video/` | Vite, React 19, TS | `npm run typecheck && npm run verify:highlights` |
 | `promo-penguincut/` | HyperFrames | Read `promo-penguincut/AGENTS.md`; run `npm run check` |
 
 ## Self-Verification Loop
@@ -36,6 +36,22 @@ When the user asks to implement, fix, or modify code (anything other than a read
    If it exits with a rebase conflict (exit code 2), run `git rebase main`, resolve conflicts, re-run verification checks, and re-run `scripts/worktree-finish.ps1`.
 5. Keep the primary `main` checkout clean so parallel worktrees merge without blocking.
 
+## Agent Workflow (read this first)
+
+**New agent → `AGENTS.md` → `HANDOFF.md` (old agent) → Doc →** …
+
+- **With PR access:** Doc → PR → Proposal → Implementation → Update Doc → Update CHANGELOG → Update `HANDOFF.md` → Close PR
+- **Without PR access:** Doc → Implementation → Update Doc → Update CHANGELOG → Update `HANDOFF.md`
+
+| File | Read it for |
+|---|---|
+| `AGENTS.md` (this file) | Where everything lives, verification commands, guardrails |
+| [`HANDOFF.md`](HANDOFF.md) | What the previous agent did, what's left, gotchas. **Update it before you stop.** |
+| [`docs/proposals/README.md`](docs/proposals/README.md) | Step-by-step workflow, the proposal template, and the index of planned work. Your task may already be planned there. |
+| `docs/changelog/CHANGELOG.md` + `BASELINE.md` | What changed since the original app, and the baseline behavior to check for regressions |
+
+The proposal doc and `HANDOFF.md` are the source of truth, so any agent can contribute without GitHub rights. Never run `scripts/worktree-finish.ps1` (which pushes `main` and deploys) for work whose proposal is not `Accepted`.
+
 ## Hard Guardrails
 
 - **Analysis & screening only**: Keep broker integrations, order execution, and trading logic out of the codebase (`docs/rules/safety-rules.md`).
@@ -46,9 +62,12 @@ When the user asks to implement, fix, or modify code (anything other than a read
 
 - **System architecture / data pipeline** → `docs/architecture/overview.md`
 - **Self-hosting with Coolify (Dockerfiles, env vars, build packs)** → `docs/architecture/coolify.md`
+- **Private hosting of reportist-video on Cloudflare Pages + Access** → `docs/architecture/cloudflare-pages.md`
 - **TS / Python coding standards** → `docs/rules/coding-standards.md`
 - **Linter / typecheck / CI setup** → `docs/rules/lint-config.md`
 - **Issue triage (UI / bug / complex change)** → `.agents/skills/handle-issue/SKILL.md`
 - **Korean UI / UX copy & layout** → `.agents/skills/toss-design/SKILL.md`
 - **Security / Supabase RLS / auth audit** → `.agents/skills/security-audit/SKILL.md`
 - **Sub-project overrides** → read `reportist-admin/AGENTS.md` (Next.js 16 docs notice) or `promo-penguincut/AGENTS.md` when editing inside those folders.
+- **Planned work, research & proposal status** → `docs/proposals/README.md` (index + workflow; one doc per proposal)
+- **Original behavior / regression baseline & change history** → `docs/changelog/BASELINE.md`, `docs/changelog/CHANGELOG.md`

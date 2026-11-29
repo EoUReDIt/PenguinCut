@@ -33,6 +33,11 @@ It serves multiple OpenRouter API keys through a single OpenAI-compatible endpoi
 # AI Gateway Secret (auth header: Authorization: Bearer {GATEWAY_SECRET})
 GATEWAY_SECRET=your-gateway-secret
 
+# (Proposal 0011) Origins allowed to send browser requests without the secret (comma-separated). Empty = secret only.
+GATEWAY_ALLOWED_ORIGINS=https://penguincut.com,https://www.penguincut.com
+# Per-IP requests per minute on the Origin path (default 20, approximate per instance)
+GATEWAY_ORIGIN_RATE_LIMIT=20
+
 # Multiple OpenRouter API keys (comma-separated, register 5 to 10+)
 OPENROUTER_API_KEY=sk-or-v1-key1,sk-or-v1-key2,sk-or-v1-key3,sk-or-v1-key4,sk-or-v1-key5
 ```

@@ -3208,3 +3208,61 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* 제안 0002: 설정 > AI > AI 백엔드 소제목 */
+.sv2-settings-subhead {
+  margin: 14px 0 2px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sv2-text-2);
+}
+
+/* 제안 0010: 쓰지 않은 후보 컷 (타임라인 바로 위, 접혀 있음) */
+.sv2-unused {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 16px;
+  border-top: 1px solid var(--sv2-border);
+  background: var(--sv2-surface);
+}
+.sv2-unused-toggle {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--sv2-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: var(--sv2-radius-sm);
+}
+.sv2-unused-toggle:hover { background: var(--sv2-surface-2); color: var(--sv2-text); }
+.sv2-unused-toggle:focus-visible, .sv2-unused-chip:focus-visible { outline: none; box-shadow: var(--sv2-focus-ring); }
+.sv2-unused-list {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.sv2-unused-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  border: 1px dashed var(--sv2-border-strong);
+  background: var(--sv2-surface-3);
+  color: var(--sv2-text-2);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sv2-unused-chip:hover:not(:disabled) { border-style: solid; color: var(--sv2-text); }
+.sv2-unused-chip:disabled { opacity: 0.5; cursor: default; }
+.sv2-unused-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv2-unused-time { color: var(--sv2-text-3); font-variant-numeric: tabular-nums; }

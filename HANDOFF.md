@@ -1,0 +1,68 @@
+# HANDOFF
+
+The baton between agents. **Read it after `AGENTS.md`, and rewrite "Current state" before you stop.** Keep it short: facts, branch names and next steps, not a diary. The history goes in `docs/changelog/CHANGELOG.md`.
+
+## Current state
+
+_Last updated: 2026-11-29._
+
+### Done
+- English translation of the docs and a Coolify deployment guide: PR #1 (`claude/bold-ptolemy-nnkv97`), merged into `main-forked` after the stack (4 doc conflicts resolved by keeping the stack's content, in English).
+- Proposal workflow and index: PR #2 (`claude/proposal-workflow`).
+- Proposals 0001–0012 opened as docs-only PRs #3–#14 (one branch each, `claude/proposal-*`). See `docs/proposals/README.md`.
+- Baseline and changelog: PR #15 (`claude/changelog-baseline`). Merge it together with #2.
+
+- `claude/docs-integration`: `main` merged with #2, #15 and #3–#14, so the docs are in one place. Implementation branches stack on it.
+- **0006 implemented**: PR #17 on `claude/impl-0006-video-length`. Owner decision: the *whole video* is 30 s – 3 min, default 60 s, "Auto" = old behavior. See the 0006 doc's implementation notes.
+- **0005 eval harness implemented**: [#18](https://github.com/EoUReDIt/PenguinCut/pull/18) on `claude/impl-0005-eval-harness`, stacked on 0006. `npm run verify:highlights` is now part of `reportist-video` verification; run it after any change to the validator, policy or fallback.
+- **0002 hosted gateway toggle implemented**: [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) on `claude/impl-0002-gateway-toggle`, stacked on 0005. All endpoint reads go through `reportist-video/src/services/endpointConfig.ts`; new gateway call sites must use `getGatewayUrl()`/`assertHostedGatewayEnabled()`, not env vars.
+- **0001 local Ollama implemented**: [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) on `claude/impl-0001-ollama`, stacked on 0002. Provider mode `local` (`localAiClient.ts`); local routing runs before the hosted assert, so it works with hosting off. Not tested against a real Ollama.
+- **0003 direct API keys implemented**: [#21](https://github.com/EoUReDIt/PenguinCut/pull/21) on `claude/impl-0003-direct-keys`, stacked on 0001. `directProviderClient.ts`; the direct block runs before the hosted assert in `gatewayClient` (like local mode). Not tested against real providers (CORS unverified).
+
+- **0007 shot-boundary snapping implemented**: [#22](https://github.com/EoUReDIt/PenguinCut/pull/22) on `claude/impl-0007-shot-snapping`, stacked on 0003. `shotBoundary.ts` runs after `fitSegmentsToTarget` in `App.tsx`; snap checks live in `src/eval/snapEval.ts` and run with `verify:highlights`.
+- **0008 audio-aware cuts implemented** (speech-safe edges only): [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) on `claude/impl-0008-audio-cuts`, stacked on 0007. `audioCutAnalysis.ts` runs after the 0007 snap; checks in `src/eval/speechEval.ts`. Beat sync + loudness-to-model are deferred (listed as 0008b in the CHANGELOG Proposed table).
+- **0009 two-pass sampling implemented**: [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) on `claude/impl-0009-two-pass`, stacked on 0008. Pure helpers in `twoPassSampling.ts`; `gatewayClient.analyzeVideoHighlights` runs the scan through the shared `runPrompt()` transport. Checks in `src/eval/twoPassEval.ts` (they stub `fetch` with a dummy direct key). Not tested against a live model.
+
+- **0010 cross-video selection implemented**: [#25](https://github.com/EoUReDIt/PenguinCut/pull/25) on `claude/impl-0010-cross-video`, stacked on 0009. `highlightSelection.ts` (`selectGlobal` runs before `fitSegmentsToTarget` in `App.tsx`); unused cuts live in `FinalVideoResult.unusedSegments`, not on the timeline. Checks in `src/eval/selectionEval.ts`. Not tested against a live model.
+
+- **0011 gateway secret removal implemented**: [#26](https://github.com/EoUReDIt/PenguinCut/pull/26) on `claude/impl-0011-secrets`, stacked on 0010.
+  - Clients send `Authorization` only via `gatewayAuthHeaders()`; there are no default secrets.
+  - The gateway auth hook is now scoped. It had never run before, so **the gateway's auth is new behavior: deploy it with `GATEWAY_ALLOWED_ORIGINS` set, or browsers get 401.**
+  - The owner must rotate the old secret.
+
+- **0004 analyzer queue implemented** (options B + A-guards): [#27](https://github.com/EoUReDIt/PenguinCut/pull/27) on `claude/impl-0004-analyzer`, stacked on 0011.
+  - The video queue is off unless `VITE_ANALYZER_QUEUE_URL` is set.
+  - The analyzer's `/api/queue/*` needs `QUEUE_SECRET` or an Origin in `QUEUE_ALLOWED_ORIGINS` (fail-closed). `redis/exec` is off.
+
+- **0012 Cloudflare Pages implemented** (config and docs only): [#28](https://github.com/EoUReDIt/PenguinCut/pull/28) on `claude/impl-0012-cloudflare`, stacked on 0004.
+  - `public/_redirects`/`_headers` are generated from `vercel.json`.
+  - `functions/v1/[[path]].ts` proxies to `GATEWAY_URL`.
+  - The guide is `docs/architecture/cloudflare-pages.md`. The owner must do the dashboard and Access steps.
+
+### In progress / next
+- **Merged (2026-11-29):** [#29](https://github.com/EoUReDIt/PenguinCut/pull/29) merged the whole stack (#16 docs integration → #17 … #28, proposals 0001–0012) into the fork's default branch `main-forked` as merge commit `1ad8e43`. #16–#28 are closed as superseded.
+- Still open against `main-forked`, from before the stack: #2 (workflow) and #15 (baseline/changelog). Both are already contained in the merge via `claude/docs-integration`; check whether anything is left before merging or closing them.
+- Left over:
+  - 0008b (beat sync + loudness hint; see the CHANGELOG Proposed table);
+  - owner actions: rotate the old gateway secret; set `GATEWAY_ALLOWED_ORIGINS` and deploy the gateway before the front-ends; `QUEUE_ALLOWED_ORIGINS` if keeping a Space; the Cloudflare dashboard steps;
+  - live tests: providers, Ollama, real footage, Vercel, the HF Space and Cloudflare.
+- New work branches off `main-forked` (not the stack branches, which are done).
+
+### Gotchas
+- Pushing or merging to `main` **auto-deploys** (Vercel + Hugging Face). Leave work on branches.
+- This fork's default branch is `main-forked`; there is no remote `main` (`git fetch origin main` fails). The owner says nothing (Vercel/HF) is linked to the fork. Direct pushes to `main-forked` are blocked by a ruleset, so changes land through a PR; its "approval from someone other than the last pusher" requirement was relaxed by the owner on 2026-11-29.
+- The video app calls the **upstream owner's** gateway (the `vercel.json` `/v1` rewrite) and HF Space by default (see 0002).
+- The old gateway secret is still in git history (removed from the code in 0011). Never copy secret values into docs, commits or PRs.
+- Elysia 1.x hooks on a plugin are **local** by default. Use `{ as: 'scoped' }` (or `'global'`) when a plugin must guard the parent app's routes.
+- Pure functions in `reportist-video` that import `gatewayClient.ts` need `import.meta.env`, so plain `node` can't run them. Load them through Vite SSR (`createServer` + `ssrLoadModule`); 0005's harness does this.
+- `reportist-analyzer` has no venv in a fresh clone: `python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt pytest pytest-asyncio ruff` (`.venv` is gitignored). `test_screener_run_route` fails without access to the Toss API (sandbox network); that is pre-existing.
+- `reportist-analyzer` queue tests must send `QUEUE_SECRET` (monkeypatch `settings`), because `/api/queue/*` is fail-closed.
+- `reportist-chat` and `reportist-game` have no `node_modules` in a fresh clone and use `bun.lock`: run `bun install --frozen-lockfile` before their checks.
+- AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.
+- `gatewayClient.ts`: any new transport (provider, queue change) goes inside `runPrompt()` so both 0009 passes use it.
+- Anything new that adds or removes segments after analysis must also keep `FinalVideoResult.unusedSegments` consistent (see `handleRemove` in `App.tsx`).
+- After editing `reportist-video/vercel.json`, run `npm run pages:config` and commit `public/_redirects` and `public/_headers` (`verify:highlights` checks that they match).
+- `npm run build` in `reportist-video` reruns the SEO generator, which rewrites dates in `index.html` and `public/**/index.html`. Revert those unless the task is SEO.
+- `reportist-video` verification: `npm run typecheck && npm run verify:highlights`. The harness covers only the deterministic code; still check model behavior manually against `docs/changelog/BASELINE.md` §4.
+- Anything that changes cut edges after analysis must run **after** `fitSegmentsToTarget` (or the fit undoes it) and must keep the total within `T ± 5 %`; use `restoreTargetBand()` from `highlightPolicy.ts` (0007 and 0008 do).
+- BYOK `transport` missing means **gateway** (legacy configs); only new saves default to `direct`. Read keys via `getStoredUserApiKeyConfig()` (it checks sessionStorage first), never localStorage directly.

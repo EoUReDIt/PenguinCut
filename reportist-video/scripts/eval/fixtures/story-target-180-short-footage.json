@@ -1,0 +1,27 @@
+{
+  "name": "story-target-180-short-footage",
+  "description": "원본 합계 120초로 180초 목표 불가 → 영상별 cap(92%) 합 110.4초까지만 (원본 전체를 붙이지 않음).",
+  "mode": "story",
+  "targetSeconds": 180,
+  "videos": [
+    {
+      "id": "a",
+      "duration": 30,
+      "response": null
+    },
+    {
+      "id": "b",
+      "duration": 40,
+      "response": null
+    },
+    {
+      "id": "c",
+      "duration": 50,
+      "response": null
+    }
+  ],
+  "expect": {
+    "totalMin": 100,
+    "totalMax": 111
+  }
+}

@@ -1,14 +1,19 @@
 // src/services/subtitleRefineService.ts - 전체 맥락 기반 자막 브이로그화 및 톤앤매너 정제 서비스
 import type { GatewayConfig } from '../types/gateway.ts';
 import type { HighlightMode, HighlightSegment, SubtitleTone } from '../types/video.ts';
-import { DEFAULT_CONFIG, FALLBACK_VIDEO_MODELS } from './gatewayClient.ts';
+import { DEFAULT_CONFIG, FALLBACK_VIDEO_MODELS, gatewayAuthHeaders } from './gatewayClient.ts';
 import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts';
+import { isHostedGatewayEnabled } from './endpointConfig.ts';
+import { getLocalChatCompletionsUrl, getStoredLocalAiConfig, isLocalAiActive } from './localAiClient.ts';
+import { requestDirectCompletion, shouldUseDirectTransport } from './directProviderClient.ts';
 
 export const SUBTITLE_TONE_STORAGE_KEY = 'reportist_video_subtitle_tone';
 export const DEFAULT_SUBTITLE_TONE: SubtitleTone = 'vlog';
 
 // 자막 다듬기 시간 상한: 요청당 20초, 전체 180초(컷이 많으면 청크별로 나눠 호출한다)
 const REFINE_REQUEST_TIMEOUT_MS = 20_000;
+// 로컬 Ollama(제안 0001)는 GPU에 따라 느릴 수 있어 요청당 상한을 늘린다.
+const LOCAL_REFINE_REQUEST_TIMEOUT_MS = 90_000;
 const REFINE_TOTAL_BUDGET_MS = 180_000;
 // 한 번의 요청에 보내는 컷 수. 100개가 넘는 프로젝트에서 거대한 JSON이 잘려
 // 파싱에 실패하고 영어 원문이 그대로 남던 문제를 막는다.
@@ -317,16 +322,33 @@ export async function refineSubtitlesWithContext({
     return {};
   }
 
+  // 제안 0001: 로컬 Ollama 모드는 게이트웨이 대신 로컬 모델 1개로 다듬는다.
+  const localConfig = isLocalAiActive() ? getStoredLocalAiConfig() : null;
+  const useLocal = Boolean(localConfig?.model);
+
+  // 제안 0003: 'direct' 키는 공급사로 바로 보낸다 (호스팅 게이트웨이 OFF여도 동작).
+  const storedByok = !localConfig && isByokActive() ? getStoredUserApiKeyConfig() : null;
+  const directConfig = shouldUseDirectTransport(storedByok) ? storedByok : null;
+
+  // 제안 0002: 호스팅 게이트웨이 OFF면(로컬·직접 키가 아니면) 네트워크 없이 룰 기반 자막으로 끝낸다.
+  // 로컬 모드인데 모델을 고르지 않은 경우도 같다.
+  if ((!useLocal && !directConfig && !isHostedGatewayEnabled()) || (localConfig && !useLocal)) {
+    return Object.fromEntries(
+      segments.map((seg) => [seg.id, cleanSubtitleRuleBased(seg.subtitleTitle || seg.reason || '', tone, locale)])
+    );
+  }
+
   const isQuickCut = highlightMode === 'quick-cut';
   const targetLangName = getTargetLanguageName(locale);
 
   // P0: 자막 다듬기도 본 분석과 동일하게 BYOK(내 API 키)와 ZDR 정책을 따라야 한다.
   // 이전에는 공용 게이트웨이 시크릿으로만 호출해 사용자가 키를 설정해도 우회되었다.
-  const activeUserKeyConfig = isByokActive() ? getStoredUserApiKeyConfig() : null;
+  const activeUserKeyConfig = !useLocal && isByokActive() ? getStoredUserApiKeyConfig() : null;
   const hasUserKey = Boolean(activeUserKeyConfig?.apiKey?.trim());
   const customHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${config.gatewaySecret}`,
+    // 로컬 Ollama에는 게이트웨이 시크릿을 보내지 않는다.
+    ...(useLocal ? { Authorization: 'Bearer ollama' } : gatewayAuthHeaders(config.gatewaySecret)),
   };
   if (hasUserKey && activeUserKeyConfig) {
     customHeaders['X-User-Api-Key'] = activeUserKeyConfig.apiKey.trim();
@@ -344,7 +366,9 @@ export async function refineSubtitlesWithContext({
     : (model || FALLBACK_VIDEO_MODELS[0]?.id || 'thinkingmachines/inkling-small:free');
 
   // BYOK 사용자는 본인 키로 지정한 모델 1개만 시도하고, 무료 게이트웨이는 폴백 모델을 순회한다.
-  const candidateModels = hasUserKey
+  const candidateModels = useLocal && localConfig
+    ? [localConfig.model]
+    : hasUserKey
     ? [configuredModel]
     : [
         model,
@@ -354,7 +378,10 @@ export async function refineSubtitlesWithContext({
       ].filter(Boolean) as string[];
 
   const uniqueModels = Array.from(new Set(candidateModels));
-  const url = `${config.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`;
+  const url = useLocal && localConfig
+    ? getLocalChatCompletionsUrl(localConfig)
+    : `${config.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`;
+  const requestTimeoutMs = useLocal ? LOCAL_REFINE_REQUEST_TIMEOUT_MS : REFINE_REQUEST_TIMEOUT_MS;
   const deadline = Date.now() + REFINE_TOTAL_BUDGET_MS;
 
   // 1. 세그먼트 메타데이터 요약 목록 작성
@@ -403,31 +430,46 @@ export async function refineSubtitlesWithContext({
       signal?.addEventListener('abort', onParentAbort, { once: true });
       const timer = setTimeout(
         () => requestController.abort(new DOMException('Subtitle refine timed out', 'TimeoutError')),
-        Math.min(REFINE_REQUEST_TIMEOUT_MS, remainingMs)
+        Math.min(requestTimeoutMs, remainingMs)
       );
 
       try {
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: customHeaders,
-          body: JSON.stringify({
-            model: candModel,
+        let rawText: unknown;
+        if (directConfig) {
+          rawText = await requestDirectCompletion({
+            config: directConfig,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userPrompt },
             ],
-            temperature: 0.4, // 자연스러운 표현력을 위해 적당한 창의성 부여
-            // P0: 본 분석과 동일하게 데이터 미보관(ZDR) 플래그를 명시한다.
-            data_collection: 'deny',
-            zdr: true,
-          }),
-          signal: requestController.signal,
-        });
+            temperature: 0.4,
+            signal: requestController.signal,
+            timeoutMs: Math.min(requestTimeoutMs, remainingMs),
+          });
+        } else {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: customHeaders,
+            body: JSON.stringify({
+              model: candModel,
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt },
+              ],
+              temperature: 0.4, // 자연스러운 표현력을 위해 적당한 창의성 부여
+              // P0: 본 분석과 동일하게 데이터 미보관(ZDR) 플래그를 명시한다. 로컬은 외부로 나가지 않으므로 JSON 모드만 요청.
+              ...(useLocal
+                ? { response_format: { type: 'json_object' } }
+                : { data_collection: 'deny', zdr: true }),
+            }),
+            signal: requestController.signal,
+          });
 
-        if (!response.ok) continue;
+          if (!response.ok) continue;
 
-        const data = await response.json();
-        const rawText = data?.choices?.[0]?.message?.content;
+          const data = await response.json();
+          rawText = data?.choices?.[0]?.message?.content;
+        }
         if (!rawText || typeof rawText !== 'string') continue;
 
         // JSON 파싱 시도 (코드블록 제거 지원)
