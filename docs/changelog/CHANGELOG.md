@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Hosted gateway toggle & configurable endpoints
-- **Proposal:** 0002 (accepted by owner in chat)   **PR / branch:** `claude/impl-0002-gateway-toggle`
+- **Proposal:** 0002 (accepted by owner in chat)   **PR / branch:** [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) `claude/impl-0002-gateway-toggle`
 - **Service(s):** reportist-video, reportist-chat, reportist-game
 - **What changed:**
   - new `endpointConfig.ts`: gateway/queue URL and on/off from runtime settings → `VITE_*` → built-in default;

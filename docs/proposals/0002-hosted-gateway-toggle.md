@@ -5,7 +5,7 @@
 | Status | Implemented |
 | Area | `reportist-video` (also `reportist-chat`, `reportist-game`) |
 | Proposal PR | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) |
-| Implementation PR | _to be linked_ |
+| Implementation PR | [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) |
 | Depends on | — (0001 and 0003 provide the "off" alternatives) |
 
 ## Summary
