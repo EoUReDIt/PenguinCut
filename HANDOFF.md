@@ -16,9 +16,11 @@ _Last updated: 2026-11-29._
 - **0006 implemented**: PR #17 on `claude/impl-0006-video-length`. Owner decision: the *whole video* is 30 s – 3 min, default 60 s, "Auto" = old behavior. See the 0006 doc's implementation notes.
 - **0005 eval harness implemented**: [#18](https://github.com/EoUReDIt/PenguinCut/pull/18) on `claude/impl-0005-eval-harness`, stacked on 0006. `npm run verify:highlights` is now part of `reportist-video` verification; run it after any change to the validator, policy or fallback.
 - **0002 hosted gateway toggle implemented**: [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) on `claude/impl-0002-gateway-toggle`, stacked on 0005. All endpoint reads go through `reportist-video/src/services/endpointConfig.ts`; new gateway call sites must use `getGatewayUrl()`/`assertHostedGatewayEnabled()`, not env vars.
+- **0001 local Ollama implemented**: IMPL_PR on `claude/impl-0001-ollama`, stacked on 0002. Provider mode `local` (`localAiClient.ts`); local routing runs before the hosted assert, so it works with hosting off. Not tested against a real Ollama.
 
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
+- Next: 0003 (direct keys) on top of `claude/impl-0001-ollama`, then 0007 → 0008 → 0009 → 0010 → 0011 → 0004 → 0012.
 - Suggested order once accepted:
   1. 0011 (security);
   2. 0002 → 0001 / 0003 (AI backend choice);
@@ -30,4 +32,5 @@ _Last updated: 2026-11-29._
 - Client bundles contain a hard-coded gateway secret (see 0011). Never copy secret values into docs, commits or PRs.
 - Pure functions in `reportist-video` that import `gatewayClient.ts` need `import.meta.env`, so plain `node` can't run them. Load them through Vite SSR (`createServer` + `ssrLoadModule`); 0005's harness does this.
 - `reportist-chat` and `reportist-game` have no `node_modules` in a fresh clone and use `bun.lock`: run `bun install --frozen-lockfile` before their checks.
+- AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.
 - `reportist-video` verification: `npm run typecheck && npm run verify:highlights`. The harness covers only the deterministic code; still check model behavior manually against `docs/changelog/BASELINE.md` §4.

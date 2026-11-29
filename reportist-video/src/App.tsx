@@ -14,6 +14,7 @@ import {
   DEFAULT_CONFIG,
 } from './services/gatewayClient.ts';
 import { HostedGatewayDisabledError, isHostedGatewayEnabled } from './services/endpointConfig.ts';
+import { isLocalAiActive, LocalAiUnavailableError } from './services/localAiClient.ts';
 import { enrichModelMetrics, pickDefaultModel } from './services/modelMetrics.ts';
 import { isByokActive } from './services/userApiKeyService.ts';
 import { cancelVideoAnalysisJob } from './services/analyzerQueueService.ts';
@@ -1173,7 +1174,8 @@ export function App() {
         let videoSuccess = false;
         // 제안 0002: 호스팅 게이트웨이 OFF면 재시도 없이 바로 스마트 로컬 폴백으로 간다.
         const hostedGatewayOff = !isHostedGatewayEnabled();
-        const maxVideoAttempts = hostedGatewayOff ? 1 : 2; // 개별 비디오당 최대 2회 시도
+        // 로컬 Ollama는 같은 PC라 재시도해도 결과가 같다 (꺼짐·CORS) → 1회만 시도
+        const maxVideoAttempts = hostedGatewayOff || isLocalAiActive() ? 1 : 2; // 개별 비디오당 최대 2회 시도
 
         try {
           for (let attempt = 0; attempt < maxVideoAttempts && !videoSuccess; attempt++) {
@@ -1322,7 +1324,12 @@ export function App() {
                 await new Promise((r) => setTimeout(r, 600));
               } else {
                 // 2회 실패 시 파이프라인 전체 중단 방지를 위해 스마트 로컬 클라이맥스 자동 대체
-                if (vidErr instanceof HostedGatewayDisabledError) {
+                if (vidErr instanceof LocalAiUnavailableError) {
+                  addLog(ui('⚠️ [{name}] 로컬 AI(Ollama)에 연결하지 못해 로컬 규칙으로 컷을 고릅니다. Ollama가 켜져 있는지, OLLAMA_ORIGINS에 이 사이트 주소가 있는지 확인하세요. ({error})', {
+                    name: currentVideo.name,
+                    error: errMsg.slice(0, 120),
+                  }));
+                } else if (vidErr instanceof HostedGatewayDisabledError) {
                   addLog(ui('ℹ️ [{name}] 호스팅 AI 게이트웨이가 꺼져 있어 로컬 규칙으로 컷을 고릅니다. 설정 > AI 백엔드에서 바꿀 수 있어요.', {
                     name: currentVideo.name,
                   }));

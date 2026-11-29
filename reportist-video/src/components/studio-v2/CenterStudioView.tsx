@@ -19,6 +19,7 @@ import {
   getStoredUserApiKeyConfig,
   isByokActive,
 } from '../../services/userApiKeyService.ts';
+import { getStoredLocalAiConfig, isLocalAiActive } from '../../services/localAiClient.ts';
 import { previewFrame } from '../../services/frameSpec.ts';
 import {
   getStoredAutoSortByRecordedTime,
@@ -1128,7 +1129,19 @@ export const CenterStudioView = (props: StudioV2Props) => {
 
   // ---------- 상단 모델 배지 ----------
   const byokActive = isByokActive();
+  const localActive = isLocalAiActive();
   const modelDisplay: StudioModelDisplay = useMemo(() => {
+    if (localActive) {
+      const localModel = getStoredLocalAiConfig().model || ui('모델 미선택');
+      return {
+        isByok: true,
+        label: `Ollama · ${localModel}`,
+        tooltip: ui('내 PC의 로컬 AI(Ollama) 사용 중 · {model}', { model: localModel }),
+        speedText: null,
+        speedTier: null,
+        usesTrainingData: false,
+      };
+    }
     if (byokActive) {
       const config = getStoredUserApiKeyConfig();
       const preset = getProviderPreset(config?.provider);
@@ -1161,7 +1174,7 @@ export const CenterStudioView = (props: StudioV2Props) => {
       speedTier: hasSpeed ? getSpeedTier(speed).key : null,
       usesTrainingData: Boolean(active?.dataPolicy?.training),
     };
-  }, [byokActive, models, selectedModel, ui]);
+  }, [byokActive, localActive, models, selectedModel, ui]);
 
   // ---------- 액션 ----------
   const startAnalysis = useCallback(() => {

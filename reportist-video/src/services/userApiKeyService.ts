@@ -6,7 +6,8 @@ const STORAGE_KEY = 'reportist_user_ai_key_config_v1';
 /** 현재 활성 공급 모드 (무료 게이트웨이 vs 사용자 API Key). 키는 보관한 채로 모드만 전환한다. */
 const AI_MODE_STORAGE_KEY = 'reportist_ai_provider_mode_v1';
 
-export type AiProviderMode = 'gateway' | 'byok';
+/** gateway: 호스팅 게이트웨이 무료 모델 · byok: 내 API 키 · local: 내 PC의 Ollama (제안 0001) */
+export type AiProviderMode = 'gateway' | 'byok' | 'local';
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
@@ -281,7 +282,7 @@ export function clearStoredUserApiKeyConfig(): void {
 export function getStoredAiProviderMode(): AiProviderMode {
   try {
     const raw = localStorage.getItem(AI_MODE_STORAGE_KEY);
-    if (raw === 'byok' || raw === 'gateway') return raw;
+    if (raw === 'byok' || raw === 'gateway' || raw === 'local') return raw;
   } catch {
     // ignore
   }

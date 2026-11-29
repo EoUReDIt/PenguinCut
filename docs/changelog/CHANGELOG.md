@@ -19,6 +19,17 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Local AI provider (Ollama)
+- **Proposal:** 0001 (accepted by owner in chat)   **PR / branch:** IMPL_PR `claude/impl-0001-ollama`
+- **Service(s):** reportist-video
+- **What changed:**
+  - new provider mode `local`: highlight analysis and subtitle refinement call the user's Ollama (`/v1/chat/completions`) directly, with fewer, smaller frames; no gateway, queue or secret;
+  - Settings → AI backend → "Local AI (Ollama)": switch, URL, model detection (text-only models disabled), image amount, connection help;
+  - Ollama unreachable → one attempt, a log line with what to check, then the existing local fallback cuts;
+  - studio badge `Ollama · <model>`.
+- **Baseline changed:** no with defaults (§2.9 is unchanged unless a user turns local AI on; then analysis and subtitles route to their Ollama).
+- **Verification:** `npm run typecheck` ✅; `npm run verify:highlights` ✅; headless settings check against a mock Ollama (success and failure) ✅. No real-Ollama run.
+
 ### 2026-11-29: Hosted gateway toggle & configurable endpoints
 - **Proposal:** 0002 (accepted by owner in chat)   **PR / branch:** [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) `claude/impl-0002-gateway-toggle`
 - **Service(s):** reportist-video, reportist-chat, reportist-game
@@ -77,7 +88,6 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 
 | # | Proposal | PR | Would change the baseline? |
 |---|---|---|---|
-| 0001 | Local Ollama provider | [#3](https://github.com/EoUReDIt/PenguinCut/pull/3) | 2.9 (routing) |
 | 0003 | Direct API keys | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) | 2.9 |
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0007 | Shot-boundary snapping | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) | 2.3 |

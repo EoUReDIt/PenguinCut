@@ -19,6 +19,14 @@ import {
   isAnalyzerQueueEnabled,
   isHostedGatewayEnabled,
 } from './endpointConfig.ts';
+import {
+  getLocalChatCompletionsUrl,
+  getStoredLocalAiConfig,
+  isLocalAiActive,
+  isNetworkLikeError,
+  LocalAiUnavailableError,
+  prepareLocalFrames,
+} from './localAiClient.ts';
 
 // 같은 도메인의 /v1 리라이트(Vercel) 또는 개발 프록시(Vite)를 통해 게이트웨이를 호출한다.
 // 크로스오리진 직접 호출은 프리플라이트마다 CORS 헤더가 맞는지에 따라 실패할 수 있어 기본값을 상대 경로로 둔다.
@@ -386,11 +394,13 @@ async function requestAnalysisStream(
   requestBody: Record<string, unknown>,
   signal: AbortSignal | undefined,
   callbacks: VideoAnalysisStreamCallbacks,
-  customHeaders: Record<string, string> = {}
+  customHeaders: Record<string, string> = {},
+  timeouts: { inactivityMs?: number; totalMs?: number } = {}
 ): Promise<{ content: string; reasoning: string }> {
   // 백그라운드 탭 전환 시 소켓이 끊기거나 응답이 영구 정체(Stall)되는 것을 방지하기 위한 워치독 타임아웃
-  const CHUNK_INACTIVITY_TIMEOUT_MS = 25000; // 청크 미수신 최대 허용 시간 (25초)
-  const TOTAL_STREAM_TIMEOUT_MS = 85000; // 단일 스트림 전체 최대 허용 시간 (85초)
+  // 로컬 모델(제안 0001)은 첫 토큰까지 오래 걸릴 수 있어 호출자가 더 긴 값을 준다.
+  const CHUNK_INACTIVITY_TIMEOUT_MS = timeouts.inactivityMs ?? 25000; // 청크 미수신 최대 허용 시간 (25초)
+  const TOTAL_STREAM_TIMEOUT_MS = timeouts.totalMs ?? 85000; // 단일 스트림 전체 최대 허용 시간 (85초)
 
   // 스트림 전체 타임아웃 컨트롤러
   const streamAbortController = new AbortController();
@@ -401,7 +411,7 @@ async function requestAnalysisStream(
   }
 
   const totalTimer = setTimeout(() => {
-    streamAbortController.abort(new Error('AI Gateway 스트림 응답 전체 시간 초과(85초)'));
+    streamAbortController.abort(new Error(`AI Gateway 스트림 응답 전체 시간 초과(${Math.round(TOTAL_STREAM_TIMEOUT_MS / 1000)}초)`));
   }, TOTAL_STREAM_TIMEOUT_MS);
 
   let response: Response;
@@ -502,7 +512,7 @@ async function requestAnalysisStream(
       let chunkTimer: ReturnType<typeof setTimeout> | null = null;
       const inactivityPromise = new Promise<never>((_, reject) => {
         chunkTimer = setTimeout(() => {
-          reject(new Error('AI Gateway 응답 패킷이 25초 이상 수신되지 않아 자동 복구(재시도)로 전환합니다.'));
+          reject(new Error(`AI Gateway 응답 패킷이 ${Math.round(CHUNK_INACTIVITY_TIMEOUT_MS / 1000)}초 이상 수신되지 않아 자동 복구(재시도)로 전환합니다.`));
         }, CHUNK_INACTIVITY_TIMEOUT_MS);
       });
 
@@ -561,9 +571,10 @@ async function requestAnalysisNonStreaming(
   config: GatewayConfig,
   requestBody: Record<string, unknown>,
   signal: AbortSignal | undefined,
-  customHeaders: Record<string, string> = {}
+  customHeaders: Record<string, string> = {},
+  timeoutMs = 45000
 ): Promise<string> {
-  const NON_STREAM_TIMEOUT_MS = 45000;
+  const NON_STREAM_TIMEOUT_MS = timeoutMs;
   const timeoutController = new AbortController();
   const onParentAbort = () => timeoutController.abort();
   if (signal) {
@@ -572,7 +583,7 @@ async function requestAnalysisNonStreaming(
   }
 
   const timer = setTimeout(() => {
-    timeoutController.abort(new Error('AI Gateway 비스트리밍 요청 시간 초과(45초)'));
+    timeoutController.abort(new Error(`AI Gateway 비스트리밍 요청 시간 초과(${Math.round(NON_STREAM_TIMEOUT_MS / 1000)}초)`));
   }, NON_STREAM_TIMEOUT_MS);
 
   try {
@@ -597,6 +608,77 @@ async function requestAnalysisNonStreaming(
   } finally {
     clearTimeout(timer);
     if (signal) signal.removeEventListener('abort', onParentAbort);
+  }
+}
+
+const LOCAL_STREAM_TIMEOUTS = { inactivityMs: 90_000, totalMs: 300_000 };
+const LOCAL_NON_STREAM_TIMEOUT_MS = 300_000;
+
+/** 프롬프트 + 프레임별 타임스탬프 라벨 + image_url (게이트웨이·로컬 공통 메시지 형태) */
+function buildFrameMessageContent(prompt: string, frames: ExtractedFrame[]): Array<Record<string, unknown>> {
+  const content: Array<Record<string, unknown>> = [{ type: 'text', text: prompt }];
+  frames.forEach((f, i) => {
+    content.push({ type: 'text', text: `[Frame #${i + 1} at timestamp ${f.timestamp.toFixed(1)}s]` });
+    content.push({ type: 'image_url', image_url: { url: f.dataUrl } });
+  });
+  return content;
+}
+
+/**
+ * 제안 0001: 로컬 Ollama의 OpenAI 호환 엔드포인트로 직접 분석한다 (게이트웨이·대기열·시크릿 없음).
+ * 스트림 → 비스트리밍 순으로 한 번씩 시도하고, 닿지 못하면 LocalAiUnavailableError를 던져
+ * 호출자가 도움말을 보여주고 로컬 규칙 폴백을 고르게 한다.
+ * 응답은 됐지만 JSON이 깨진 경우는 원문을 그대로 돌려준다 (parseAndValidateSegments가 스마트 폴백으로 복구).
+ */
+async function requestLocalAnalysis({
+  prompt,
+  frames,
+  signal,
+  callbacks,
+}: {
+  prompt: string;
+  frames: ExtractedFrame[];
+  signal?: AbortSignal;
+  callbacks: VideoAnalysisStreamCallbacks;
+}): Promise<string> {
+  const localConfig = getStoredLocalAiConfig();
+  if (!localConfig.model) {
+    throw new LocalAiUnavailableError('No local model selected (Settings → AI backend → Local).');
+  }
+  const url = getLocalChatCompletionsUrl(localConfig);
+  // Ollama는 인증이 없다. 게이트웨이 시크릿이 로컬로 새지 않도록 Authorization을 덮어쓴다.
+  const headers = { Authorization: 'Bearer ollama' };
+  const noSecretConfig: GatewayConfig = { baseUrl: url, gatewaySecret: 'ollama' };
+  const requestBody: Record<string, unknown> = {
+    model: localConfig.model,
+    messages: [{ role: 'user', content: buildFrameMessageContent(prompt, frames) }],
+    temperature: 0.2,
+    response_format: { type: 'json_object' },
+  };
+
+  let streamError: unknown = null;
+  try {
+    const streamed = await requestAnalysisStream(url, noSecretConfig, requestBody, signal, callbacks, headers, LOCAL_STREAM_TIMEOUTS);
+    if (extractSegmentArray(streamed.content)?.length) return streamed.content;
+    streamError = new Error(streamed.content.trim() ? 'Local model returned no usable segments' : 'Local model returned an empty response');
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (isNetworkLikeError(err)) {
+      throw new LocalAiUnavailableError(err instanceof Error ? err.message : String(err));
+    }
+    streamError = err;
+  }
+
+  callbacks.onFallback?.(streamError instanceof Error ? streamError.message : String(streamError));
+  try {
+    return await requestAnalysisNonStreaming(url, noSecretConfig, requestBody, signal, headers, LOCAL_NON_STREAM_TIMEOUT_MS);
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (isNetworkLikeError(err)) {
+      throw new LocalAiUnavailableError(err instanceof Error ? err.message : String(err));
+    }
+    // 모델 오류(예: 모델 없음 404)도 사용자가 설정을 고쳐야 하므로 같은 오류로 알린다
+    throw new LocalAiUnavailableError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -664,6 +746,13 @@ export async function analyzeVideoHighlights({
       highlightMode,
       targetSeconds
     );
+  }
+
+  // 제안 0001: 로컬(Ollama) 모드는 컨텍스트가 작으므로 프롬프트를 만들기 전에 프레임 수·해상도를 줄인다.
+  // 명시적으로 BYOK 설정을 넘긴 호출은 로컬로 보내지 않는다.
+  const useLocalAi = userApiKeyConfig === undefined && isLocalAiActive();
+  if (useLocalAi) {
+    frames = await prepareLocalFrames(frames);
   }
 
   const targetPolicy =
@@ -846,6 +935,27 @@ Format:
 
   const prompt = isQuickCut ? quickCutPrompt : storyPrompt;
 
+  if (useLocalAi) {
+    const rawLocal = await requestLocalAnalysis({
+      prompt,
+      frames,
+      signal,
+      callbacks: { onStreamOpen, onReasoningDelta, onContentDelta, onFallback, onActivity },
+    });
+    return parseAndValidateSegments(
+      rawLocal,
+      roundedDuration,
+      videoId,
+      videoName,
+      metadataDate,
+      latitude,
+      longitude,
+      locationName,
+      highlightMode,
+      targetSeconds
+    );
+  }
+
   // 호스팅 게이트웨이 OFF면 여기서 멈춘다: 조용히 업스트림으로 새지 않고 호출자가 로컬 폴백을 고른다 (제안 0002).
   assertHostedGatewayEnabled();
 
@@ -853,21 +963,7 @@ Format:
   const url = `${baseUrl}/v1/chat/completions`;
 
   // 메시지 본문 구성: 텍스트 프롬프트 + 프레임별 타임스탬프 & image_url
-  const messageContent: Array<Record<string, unknown>> = [
-    { type: 'text', text: prompt },
-  ];
-
-  for (let i = 0; i < frames.length; i++) {
-    const f = frames[i];
-    messageContent.push({
-      type: 'text',
-      text: `[Frame #${i + 1} at timestamp ${f.timestamp.toFixed(1)}s]`,
-    });
-    messageContent.push({
-      type: 'image_url',
-      image_url: { url: f.dataUrl },
-    });
-  }
+  const messageContent = buildFrameMessageContent(prompt, frames);
 
   // 사용자 직접 입력 API 키(BYOK) 확인
   // 명시적으로 전달된 설정은 항상 사용하고, 로컬 스토리지 설정은 BYOK 모드가 활성일 때만 사용한다.
