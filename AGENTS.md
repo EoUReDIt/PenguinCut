@@ -13,7 +13,7 @@ After modifying code in any service, run its verification commands yourself and 
 | `reportist-analyzer/` | Python 3.11+, FastAPI, pytest, Ruff | `pytest -q` (+ `ruff check <changed-files>`) |
 | `reportist-chat/` | Vite, React 19, TS, oxlint | `npm run lint && npm run typecheck` |
 | `reportist-game/` | Vite, React 19, TS | `npm run typecheck` |
-| `reportist-video/` | Vite, React 19, TS | `npm run typecheck` |
+| `reportist-video/` | Vite, React 19, TS | `npm run typecheck && npm run verify:highlights` |
 | `promo-penguincut/` | HyperFrames | Read `promo-penguincut/AGENTS.md`; run `npm run check` |
 
 ## Self-Verification Loop

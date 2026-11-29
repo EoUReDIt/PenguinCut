@@ -19,6 +19,15 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Highlight eval harness (offline) + footage-cap fix
+- **Proposal:** 0005 (accepted by owner in chat)   **PR / branch:** IMPL_PR
+- **Service(s):** reportist-video
+- **What changed:**
+  - `npm run verify:highlights` runs 10 fixtures (model response + labels) through the real `parseAndValidateSegments`, `allocateVideoBudgets` and `fitSegmentsToTarget`. It scores total, target error and label overlap, checks the invariants, and compares the output with `docs/changelog/eval/highlights-results.json`.
+  - **Fix:** `fitSegmentsToTarget` now caps the target at the footage cap (Σ 0.92·dur for story, 0.38·dur for quick-cut). Before, a target longer than the footage stretched cuts to the whole source.
+- **Baseline changed:** yes, only when a numeric target exceeds the footage cap (§2.10: "≤ footage cap" is now actually enforced in the post-pass). Auto is unchanged.
+- **Verification:** `npm run typecheck` ✅; `npm run verify:highlights` ✅ (10 fixtures, 0 violations, equal to stored results).
+
 ### 2026-11-29: Whole-video target length (30 s – 3 min)
 - **Proposal:** 0006 (accepted by owner in chat, option B)   **PR / branch:** [#17](https://github.com/EoUReDIt/PenguinCut/pull/17)
 - **Service(s):** reportist-video
@@ -60,7 +69,6 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 | 0002 | Hosted gateway toggle & configurable endpoints | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) | 2.9 |
 | 0003 | Direct API keys | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) | 2.9 |
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
-| 0005 | Highlight pipeline deep dive + eval harness | [#7](https://github.com/EoUReDIt/PenguinCut/pull/7) | no (adds tests) |
 | 0007 | Shot-boundary snapping | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) | 2.3 |
 | 0008 | Audio-aware cuts | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.3 |
 | 0009 | Adaptive frame sampling | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) | 2.1 |

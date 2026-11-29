@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (research / reference) |
+| Status | Implemented (eval harness, offline part) |
 | Area | `reportist-video` |
 | Proposal PR | this PR |
-| Implementation PR | — |
+| Implementation PR | IMPL_PR |
 | Depends on | — (0006–0010 build on it) |
 
 ## Summary
@@ -105,8 +105,64 @@ The app sends every cut's caption, in order, back to the model, which rewrites t
 
 ## Decision
 
-_Pending (reference doc; the improvements are decided in their own proposals)._
+Accepted by the owner in chat on 2026-11-29 ("cycle through the PRs … complete the PRs").
+
+- The eval harness is built **offline-first**: fixtures hold recorded or synthetic model responses plus hand labels, so it runs with no network, no clips and no API key.
+- The live mode (real clips → `calculateSampleTimestamps` → model) is deferred. It needs license-free clips and a gateway or API key, and it is not deterministic, so it can't be a pass/fail check. Its fixtures will plug into the same format.
+- The improvements listed above are decided in their own proposals (0006–0010).
 
 ## Implementation notes
 
-_Pending._
+**Run it:** `cd reportist-video && npm run verify:highlights`. Add `-- --update` only for an intended change, and commit the JSON diff along with it.
+
+| Piece | Where |
+|---|---|
+| Scorer, pure TS and typechecked | `reportist-video/src/eval/highlightEval.ts` |
+| Runner, which loads the real modules through Vite SSR | `reportist-video/scripts/eval-highlights.mjs` |
+| Fixtures: response + labels + optional `expect` | `reportist-video/scripts/eval/fixtures/*.json` (10 of them) |
+| Stored results to compare against | `docs/changelog/eval/highlights-results.json` |
+
+**What it runs:** the same path as `App.tsx`:
+
+1. `allocateVideoBudgets`, when a target is set;
+2. `parseAndValidateSegments` for each video;
+3. `fitSegmentsToTarget`.
+
+**What it scores:**
+
+- total seconds;
+- error against the target;
+- label recall and precision, as overlap seconds.
+
+**Invariants:**
+
+- every cut stays inside the source;
+- no overlaps;
+- the duration matches end − start;
+- at least 1 cut per video;
+- story cuts are ≤ 5.5 s on Auto;
+- quick-cut gaps are ≥ 0.6 s on Auto;
+- the fixture's `expect` pins hold, e.g. the baseline 30 s fallback stays `[10.2, 14.7]`.
+
+**When it fails:** the run fails if any invariant is violated, or if any result differs from the stored JSON.
+
+**Found and fixed while building it:**
+
+- `fitSegmentsToTarget` ignored the per-video footage cap. With a 180 s target and 120 s of footage, it stretched every cut to the whole source, so the "highlight" was 100 % of the footage.
+- It now caps the effective target at Σ cap, the same 0.92 / 0.38 ratio that `allocateVideoBudgets` uses. That fixture now gives 110 s.
+
+**First results (schema 1):** 10 fixtures, 0 violations, mean label recall 83.5 %.
+
+| Fixture | Target | Total | Error | Recall |
+|---|---|---|---|---|
+| story-target-60-trip | 60 | 59.4 s | −1.0 % | 79.7 % |
+| story-target-30-oversupply | 30 | 29.7 s | −1.0 % | 94.0 % |
+| story-target-180-short-footage | 180 | 110 s (footage cap) | −38.9 % | — |
+| quickcut-target-30 | 30 | 31 s | +3.3 % | — |
+| quickcut-target-60-empty | 60 | 60 s | 0 % | — |
+
+**Limits:**
+
+- The labels are synthetic.
+- Label recall measures the validator and the fit step, not the model's judgement. Live fixtures (deferred, see Decision) will measure that.
+- Shot-boundary scoring arrives with 0007.

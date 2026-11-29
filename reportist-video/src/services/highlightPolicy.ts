@@ -170,11 +170,19 @@ const totalOf = (segs: ReadonlyArray<HighlightSegment>) => segs.reduce((s, x) =>
 export function fitSegmentsToTarget(
   segments: ReadonlyArray<HighlightSegment>,
   durationsById: Readonly<Record<string, number>>,
-  targetSec: number,
+  requestedTargetSec: number,
   mode: HighlightMode
 ): HighlightSegment[] {
   let result = segments.map((s) => ({ ...s }));
-  if (result.length === 0 || !(targetSec > 0)) return result;
+  if (result.length === 0 || !(requestedTargetSec > 0)) return result;
+  // 원본이 목표보다 짧으면 allocateVideoBudgets와 같은 상한(영상별 cap 합)까지만 채운다.
+  // (제안 0005 하니스가 발견: 상한이 없으면 180초 목표에서 원본 전체를 그대로 이어 붙였다)
+  const ratio = capRatioFor(mode);
+  const footageCap = Object.values(durationsById).reduce(
+    (s, d) => s + (Number.isFinite(d) && d > 0 ? Math.max(Math.min(d, MIN_VIDEO_BUDGET), d * ratio) : 0),
+    0
+  );
+  const targetSec = footageCap > 0 ? Math.min(requestedTargetSec, footageCap) : requestedTargetSec;
   const upper = targetSec * 1.05;
   const lower = targetSec * 0.95;
 

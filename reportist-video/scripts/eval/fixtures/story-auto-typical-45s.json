@@ -1,0 +1,48 @@
+{
+  "name": "story-auto-typical-45s",
+  "description": "전형적인 모델 응답 3컷, 그중 7초 컷은 4초로 트리밍.",
+  "mode": "story",
+  "videos": [
+    {
+      "id": "v1",
+      "duration": 45,
+      "labels": [
+        [
+          5,
+          9
+        ],
+        [
+          21,
+          26
+        ],
+        [
+          38,
+          41
+        ]
+      ],
+      "response": {
+        "videoTitle": "바닷가",
+        "segments": [
+          {
+            "start": 5,
+            "end": 8,
+            "reason": "파도",
+            "cropPosition": "top"
+          },
+          {
+            "start": 20,
+            "end": 27,
+            "reason": "점프",
+            "cropPosition": "center",
+            "horizontalPosition": "left"
+          },
+          {
+            "start": 38,
+            "end": 40,
+            "reason": "웃음"
+          }
+        ]
+      }
+    }
+  ]
+}

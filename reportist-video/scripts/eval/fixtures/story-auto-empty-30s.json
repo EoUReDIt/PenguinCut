@@ -1,0 +1,22 @@
+{
+  "name": "story-auto-empty-30s",
+  "description": "빈 응답 → 스마트 폴백. 베이스라인 §2.2 고정값.",
+  "mode": "story",
+  "videos": [
+    {
+      "id": "v1",
+      "duration": 30,
+      "response": null
+    }
+  ],
+  "expect": {
+    "segments": {
+      "v1": [
+        [
+          10.2,
+          14.7
+        ]
+      ]
+    }
+  }
+}

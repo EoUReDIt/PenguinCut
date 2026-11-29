@@ -14,6 +14,7 @@
     "typecheck": "tsc -b --noEmit",
     "verify:frame-drop": "node scripts/verify-frame-drop.mjs",
     "verify:preview-fallback": "node scripts/verify-preview-fallback.mjs",
+    "verify:highlights": "node scripts/eval-highlights.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

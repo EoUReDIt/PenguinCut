@@ -90,6 +90,8 @@ grep -nE "REFINE_(CHUNK_SIZE|REQUEST_TIMEOUT_MS|TOTAL_BUDGET_MS)" services/subti
 grep -n "reportist_user_ai_key_config_v1" services/userApiKeyService.ts
 ```
 
+Automated check (since 0005): `cd reportist-video && npm run verify:highlights` must print `저장된 결과와 동일 ✓` (identical to the stored results). It pins the Auto fallback cut `[10.2, 14.7]` for a 30 s clip and the §2.10 target fitting.
+
 ## 4. Manual regression checklist
 
 Use the same 2–3 test clips every time (e.g. a 30 s talking clip, a 2 min action clip, a 5 s clip).
