@@ -3,18 +3,22 @@
 import { toast, type ToastOptions, type ToastPatch, type ToastAction } from '@yusufceng1z/ding';
 
 // 사운드 및 로케일 라벨 초기 구성
-try {
-  toast.configure({
-    sound: true,
-    volume: 0.6,
-    labels: {
-      region: '알림',
-      dismiss: '알림 닫기',
-    },
-  });
-} catch (e) {
-  console.warn('Toast configure failed:', e);
+export function configureToastLabels(locale: string = 'en') {
+  const isKo = locale.toLowerCase().startsWith('ko');
+  try {
+    toast.configure({
+      sound: true,
+      volume: 0.6,
+      labels: isKo
+        ? { region: '알림', dismiss: '알림 닫기' }
+        : { region: 'Notifications', dismiss: 'Dismiss notification' },
+    });
+  } catch (e) {
+    console.warn('Toast configure failed:', e);
+  }
 }
+
+configureToastLabels('en');
 
 export const notify = {
   success: (title: string, opts?: ToastOptions) => toast.success(title, opts),

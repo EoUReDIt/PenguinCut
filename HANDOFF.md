@@ -4,9 +4,61 @@ The baton between agents. **Read it after `AGENTS.md`, and rewrite "Current stat
 
 ## Current state
 
-_Last updated: 2026-11-29._
+_Last updated: 2026-11-29 (AI Studio workspace isolation & audit)._
 
-### Done
+### Workspace Cleanup & Import Completion Changelog (`/delete/` Permanently Removed)
+
+All items unrelated to the **PenguinCut AI video highlight clipper (`reportist-video/`)** were staged in `/delete/`, verified against a full build/eval scan, cataloged in [`docs/changelog/deleted-files.md`](docs/changelog/deleted-files.md) (**652 files** across 13 top-level entries), and permanently removed on 2026-11-29.
+
+#### Completed `reportist-video/` Import Restoration
+- Restored **all 153 missing files** from `https://github.com/EoUReDIt/PenguinCut` (`HEAD` `88232690`) that had been cut off alphabetically after `reportist-video/src/components/studio-v2/VideoContextMenu.tsx` by the 1,000-file initial import cap (including `vite.config.ts`, `tsconfig*.json`, `studio.html`, `vercel.json`, `src/main.tsx`, `src/services/*`, `src/hooks/*`, `src/types/*`, `src/i18n/*`, `src/data/*`, `src/eval/*`, `src/components/studio/*`, `src/components/ui/*`).
+- All **473 active files** of `reportist-video/` are present and self-contained.
+- The only remaining directory in the upstream repo past `reportist-video/` was root `scripts/` (`worktree-finish.ps1`, `worktree-setup.ps1`), which are monorepo PowerShell worktree scripts unrelated to the video editor and were not needed.
+- Updated `reportist-video/vite.config.ts` to bind `host: '0.0.0.0'`, `port: 3000`, and `allowedHosts: true` for AI Studio preview hosting.
+- Declared direct dependency `"@yusufceng1z/ding": "^0.0.4"` in `reportist-video/package.json` (imported by `src/services/toastService.ts`) so strict workspace isolation resolves it cleanly.
+- Verified with zero remaining dependencies on removed items: `npm run typecheck`, `npm run build`, `npm run verify:highlights`, `npm run verify:frame-drop`, and `npm run verify:preview-fallback` all pass.
+
+#### Completed Studio UX & Localization Repairs
+- **Export-blocked guidance**: Added state-specific inline status badge and tooltip wrapper on the disabled Export MP4 button (`no-videos`, `needs-analysis`, `analyzing`, `removing-clip`, `exporting`).
+- **AI unique titles & captions**: Fixed AI title synchronization to Studio overlays, added cross-clip unique title synthesis during analysis (`generateUniqueProjectTitle`), and added one-click `AI Title` / `AI Captions` regenerate controls in the preview display bar, intro inspector, and cut inspector.
+- **Welcome modal reversed**: Made `Start a project` Option 1 (primary, closes directly into the empty Studio) and `Start a sample` Option 2 (secondary, starts the guided sample tour).
+- **Removed Display Child Age**: Removed the Display Child Age toggle, birth-date input, and age-formatting behavior from Settings and active overlay date formatting while keeping recording dates intact.
+- **Complete English localization**: Translated all 16 snowfield animal names, personas, companion chatter, topics, HUD buttons, toast ARIA labels, and all English UI dictionary entries in `src/i18n/ui/en.ts` (0 missing keys).
+- **Build-scan fixes**: Replaced iframe-blocked `window.confirm()` on New Project reset with inline confirmation in `StudioV2SettingsModal`, and fixed stale `clippingPrompt`/`promptEnabled` hook dependencies in `handleRegenerateTitle` and `handleRegenerateCaptions`.
+
+#### Completed Guided Prompting, Music-Assisted Clipping & 4-Seed Variation Pool
+- **Clipping Prompt toggle (`UploadQueueDock`, `gatewayClient`, `twoPassSampling`, `subtitleRefineService`)**: Added an opt-in toggle (OFF by default) directly above the AI Auto-Cut button to enter up to 300 characters of clipping direction that steers two-pass region scans, frame highlight selection, and AI title/caption refinement, and unlocks `Re-run AI Auto-Cut` whenever settings change.
+- **Music-Assisted Clipping toggle (`musicBeatAnalysis.ts`, `UploadQueueDock`, `CenterStudioView`, `App.tsx`)**: Added an opt-in toggle (OFF by default) directly above AI Auto-Cut to attach a music file (auto-synced to Studio BGM), run on-device Web Audio 16 kHz onset-flux beat & energy-peak detection, and snap cut transitions onto beats/peaks while preserving target duration guardrails (±5%).
+- **Bounded 4-Seed Variation Pool (`seedPoolGenerator.ts`, `SeedPoolBar.tsx`, `CenterStudioView`, `App.tsx`)**: Generates up to 4 distinct, deduplicated editorial cuts instantaneously from the analyzed clip pool (Balanced Story, High-Energy Rhythm, Alternate Takes, Hook-First Montage), exposed above the timeline via a `Regenerate` button + clickable seed slots `1–4` with plain-language rationales and per-slot preservation of manual edits.
+- **Automated Verification (`src/eval/seedAndMusicEval.ts`)**: Added deterministic unit checks to `npm run verify:highlights` covering synthetic 120 BPM beat/peak detection, bounded beat snapping, 4-seed deduplication, and single-clip honest pool collapse.
+- **AI Analysis Progress Bar with Live ETA (`analysisEta.ts`, `App.tsx`, `CenterStudioView.tsx`, `UploadQueueDock.tsx`, `studioV2.css`)**: Added monotonic 0–100% progress scaling across worker (0–86%) and post-processing (86–100%) phases, smooth remaining-time estimation (`computeInitialAnalysisPriorSec` + `estimateAnalysisRemainingSec` + 500ms post-processing ticker), and tabular percentage + countdown progress bars above the preview stage and in the left upload dock.
+
+#### Permanently Removed (Full 652-File List in `docs/changelog/deleted-files.md`)
+- `reportist-admin/` (204 files) — Next.js stock research / 13-guru web app.
+- `reportist-analyzer/` (136 files) — Python FastAPI stock screener & optional analysis queue.
+- `.agents/` (123 files) — Monorepo coding-agent skills and eval harnesses.
+- `reportist-ai-gateway/` (59 files) — Optional Bun + Elysia hosted AI gateway proxy.
+- `reportist-chat/` (43 files) — Vite stock chat web app.
+- `reportist-game/` (40 files) — Vite stock game/quiz web app.
+- `docs/` (39 files) — Unrelated stock contract, domain, migration, and safety docs.
+- `.github/` (3 files) — Monorepo Vercel / Hugging Face CI/CD workflows.
+- `.githooks/` (1 file) — Monorepo pre-commit hook.
+- `reportist-logo-120x120.png`, `reportist-logo-circle-120x120.png`, `reportist-logo-fill-120x120.png` (3 files) — Root Reportist stock-app logos.
+- `reportist-video-bun.lock` (1 file) — Unused Bun lockfile.
+
+#### Preserved in Place for `reportist-video` (PenguinCut)
+- `reportist-video/` — Complete AI video highlight clipper app (landing pages + Studio + highlight pipeline + eval harness).
+- `brand-assets/` — PenguinCut avatar assets referenced by `reportist-video/docs/launch/README.md` and `reportist-video/docs/youtube-upload-kit.md`.
+- `docs/changelog/` — Includes `docs/changelog/eval/highlights-results.json` written by `reportist-video/scripts/eval-highlights.mjs`, plus `BASELINE.md` and `CHANGELOG.md`.
+- `docs/proposals/` — PenguinCut proposals `0001`–`0012`.
+- `docs/architecture/` — `cloudflare-pages.md`, `coolify.md`, `deployment.md` (cover `reportist-video` deployment & endpoints).
+- `docs/rules/` & `docs/README.md` — Repo conventions (`coding-standards.md`, `git-convention.md`, `lint-config.md`).
+- `HANDOFF.md`, `AGENTS.md`, `.env.example`, `.gitignore`, `.gitattributes` — Root docs & config.
+- `package.json` — Root npm workspace wrapper pointed at `reportist-video` (`--host 0.0.0.0 --port 3000`).
+
+---
+
+### Previous Monorepo History (Done)
 - English translation of the docs and a Coolify deployment guide: PR #1 (`claude/bold-ptolemy-nnkv97`), merged into `main-forked` after the stack (4 doc conflicts resolved by keeping the stack's content, in English).
 - Proposal workflow and index: PR #2 (`claude/proposal-workflow`).
 - Proposals 0001–0012 opened as docs-only PRs #3–#14 (one branch each, `claude/proposal-*`). See `docs/proposals/README.md`.

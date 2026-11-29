@@ -1,6 +1,0 @@
-fix(gateway): GeminiAdapter 멀티모달 타입 에러(TS2322) 수정 및 api/index.ts 중복 충돌 제거
-
-- Vercel 빌드 실패 원인 해결:
-  1. api/index.js와 api/index.ts 동시 존재로 인한 Vercel conflicting_file_path 에러 해결 (api/index.ts 제거)
-  2. GeminiAdapter.ts에서 MessageContentPart[] 멀티모달 Part 배열 처리 시 TS2322 타입 불일치 에러 해결 (extractText 헬퍼 적용)
-- reportist-ai-gateway와 seedtick-ai-gateway 양쪽 동일 번들 및 소스 동기화 반영

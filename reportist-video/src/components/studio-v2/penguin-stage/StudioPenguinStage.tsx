@@ -21,9 +21,9 @@ import {
 } from './penguinRenderer.ts';
 import { collectSceneryObstacles } from './snowScenery.ts';
 import {
-  ANIMAL_LABELS,
   ANIMAL_MBTI,
   ANIMAL_SPECIES,
+  getAnimalLabel,
   getSpeciesGait,
   type AnimalSpecies,
 } from './species.ts';
@@ -89,6 +89,7 @@ interface LoopControl {
 }
 
 interface DiscussionState {
+  locale: string;
   topic: string;
   context?: string;
   briefing: DiscussionBriefing | null;
@@ -136,13 +137,15 @@ function lastSpeakerIdOf(members: StageAgent[], entry: DiscussionEntry | undefin
 function chooseNextSpeaker(
   members: StageAgent[],
   history: DiscussionEntry[],
-  lastSpeakerId: number | null
+  lastSpeakerId: number | null,
+  locale: string
 ): StageAgent {
   const last = history[history.length - 1];
   if (last) {
     const mentioned = members.find(
       (member) =>
-        last.text.includes(ANIMAL_LABELS[member.species]) && member.id !== lastSpeakerId
+        last.text.toLowerCase().includes(getAnimalLabel(member.species, locale).toLowerCase()) &&
+        member.id !== lastSpeakerId
     );
     if (mentioned) return mentioned;
   }
@@ -198,12 +201,27 @@ export const StudioPenguinStage = forwardRef<
   const remeasureRef = useRef<() => void>(() => undefined);
   const chatInFlightRef = useRef(false);
   const chatAbortRef = useRef<AbortController | null>(null);
-  const { ui } = useI18n();
-  const [transcript, setTranscript] = useState<DiscussionEntry[]>([]);
-  const [briefing, setBriefing] = useState<DiscussionBriefing | null>(null);
+  const { ui, locale } = useI18n();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+
+  // 로케일이 바뀌면 기존 언어의 토론 상태를 초기화한다.
+  const isSameLocaleDiscussion = activeDiscussion?.locale === locale;
+  const [transcript, setTranscript] = useState<DiscussionEntry[]>(() =>
+    isSameLocaleDiscussion && activeDiscussion ? [...activeDiscussion.history] : []
+  );
+  const [briefing, setBriefing] = useState<DiscussionBriefing | null>(() =>
+    isSameLocaleDiscussion ? (activeDiscussion?.briefing ?? null) : null
+  );
   // 모듈에 남아 있는 토론을 리마운트 뒤에도 그대로 표시한다.
-  const [topic, setTopic] = useState(() => activeDiscussion?.topic ?? '');
-  const [topicContext, setTopicContext] = useState(() => activeDiscussion?.context ?? '');
+  const [topic, setTopic] = useState(() =>
+    isSameLocaleDiscussion ? (activeDiscussion?.topic ?? '') : ''
+  );
+  const [topicContext, setTopicContext] = useState(() =>
+    isSameLocaleDiscussion ? (activeDiscussion?.context ?? '') : ''
+  );
   const [showTranscript, setShowTranscript] = useState(false);
   const advanceRef = useRef<() => void>(() => undefined);
 
@@ -215,6 +233,12 @@ export const StudioPenguinStage = forwardRef<
   speciesRef.current = species;
   const onSelectSpeciesRef = useRef(onSelectSpecies);
   onSelectSpeciesRef.current = onSelectSpecies;
+
+  useEffect(() => {
+    if (activeDiscussion && activeDiscussion.locale !== locale) {
+      advanceRef.current();
+    }
+  }, [locale]);
 
   useImperativeHandle(
     ref,
@@ -459,11 +483,20 @@ export const StudioPenguinStage = forwardRef<
       const current = activeDiscussion;
       if (!current || current.ended) return;
       current.ended = true;
+      const currentLocale = localeRef.current;
       const last = current.history[current.history.length - 1];
       const summary = last
-        ? `${reason}. ${ANIMAL_LABELS[last.speaker]} 말처럼 ${last.text}`
-        : `${reason}. 잠시 쉬어가자.`;
-      pendingSpeech = { agentId: current.memberIds[0] ?? 0, text: summary, mbti: '정리' };
+        ? uiRef.current('{reason}. {speaker} 말처럼 {text}', {
+            reason,
+            speaker: getAnimalLabel(last.speaker, currentLocale),
+            text: last.text,
+          })
+        : uiRef.current('{reason}. 잠시 쉬어가자.', { reason });
+      pendingSpeech = {
+        agentId: current.memberIds[0] ?? 0,
+        text: summary,
+        mbti: uiRef.current('정리'),
+      };
       // 요약 말풍선을 보여준 뒤 아직 토론하지 않은 주제로 자동 전환한다.
       scheduleAdvance(TURN_DISPLAY_MS + TURN_GAP_MS + 600);
     };
@@ -505,13 +538,17 @@ export const StudioPenguinStage = forwardRef<
         const controller = new AbortController();
         chatAbortRef.current = controller;
         try {
+          const activeLocale = localeRef.current;
+          if (activeDiscussion && activeDiscussion.locale !== activeLocale) {
+            activeDiscussion = null;
+          }
           if (!activeDiscussion) {
             const members = [...agents];
             for (let i = members.length - 1; i > 0; i -= 1) {
               const j = Math.floor(Math.random() * (i + 1));
               [members[i], members[j]] = [members[j], members[i]];
             }
-            const topicInfo = await requestDiscussionTopic(controller.signal);
+            const topicInfo = await requestDiscussionTopic(controller.signal, activeLocale);
             if (controller.signal.aborted) return;
             setTopic(topicInfo.topic);
             setTopicContext(topicInfo.context ?? '');
@@ -521,10 +558,12 @@ export const StudioPenguinStage = forwardRef<
               topicInfo.topic,
               topicInfo.context,
               controller.signal,
-              topicInfo.keyword
+              topicInfo.keyword,
+              activeLocale
             );
             if (controller.signal.aborted) return;
             activeDiscussion = {
+              locale: activeLocale,
               topic: topicInfo.topic,
               context: topicInfo.context,
               briefing: prepared,
@@ -540,7 +579,7 @@ export const StudioPenguinStage = forwardRef<
           const current = activeDiscussion;
           if (!current || current.ended) return;
           if (current.turns >= DISCUSSION_TURN_CAP) {
-            finishDiscussion('충분히 이야기했어');
+            finishDiscussion(uiRef.current('충분히 이야기했어'));
             return;
           }
 
@@ -554,7 +593,7 @@ export const StudioPenguinStage = forwardRef<
 
           const lastEntry = current.history[current.history.length - 1];
           const lastSpeakerId = lastSpeakerIdOf(members, lastEntry);
-          const speaker = chooseNextSpeaker(members, current.history, lastSpeakerId);
+          const speaker = chooseNextSpeaker(members, current.history, lastSpeakerId, activeLocale);
           const listener = members[(members.indexOf(speaker) + 1) % members.length] ?? speaker;
 
           const speech = await requestAnimalLine({
@@ -567,6 +606,7 @@ export const StudioPenguinStage = forwardRef<
             briefing: current.briefing ?? undefined,
             turnIndex: current.turns,
             history: current.history,
+            locale: activeLocale,
             signal: controller.signal,
           });
           if (controller.signal.aborted || exportingRef.current) return;
@@ -584,7 +624,9 @@ export const StudioPenguinStage = forwardRef<
           const recent = current.history.slice(-3).map((entry) => normalizeLine(entry.text));
           if (current.turns >= 4 && new Set(recent).size <= 1) {
             current.repeatCount += 1;
-            if (current.repeatCount >= REPEAT_LIMIT) finishDiscussion('같은 이야기가 반복돼');
+            if (current.repeatCount >= REPEAT_LIMIT) {
+              finishDiscussion(uiRef.current('같은 이야기가 반복돼'));
+            }
           } else {
             current.repeatCount = 0;
           }
@@ -685,7 +727,7 @@ export const StudioPenguinStage = forwardRef<
         if (target) {
           target.bubble = {
             text: speech.text,
-            header: `${ANIMAL_LABELS[target.species]} · ${speech.mbti}`,
+            header: `${getAnimalLabel(target.species, localeRef.current)} · ${speech.mbti}`,
             bornAt: now,
             durationMs: TURN_DISPLAY_MS,
             persistent: true,
@@ -853,21 +895,21 @@ export const StudioPenguinStage = forwardRef<
           className="sv2-discussion-button"
           onClick={() => advanceRef.current()}
         >
-          다른 주제로
+          {ui('다른 주제로')}
         </button>
         <button
           type="button"
           className="sv2-discussion-button"
           onClick={() => setShowTranscript((value) => !value)}
         >
-          {showTranscript ? '기록 닫기' : '대화 기록'}
+          {showTranscript ? ui('기록 닫기') : ui('대화 기록')}
         </button>
       </div>
       {showTranscript && (
         <div className="sv2-transcript" role="log" aria-live="polite">
           {briefing && (
             <div className="sv2-transcript-briefing">
-              <strong>조사 자료</strong>
+              <strong>{ui('조사 자료')}</strong>
               <p>{briefing.background}</p>
               {briefing.facts.map((fact, index) => (
                 <p key={`${fact.source}-${index}`}>
@@ -878,11 +920,11 @@ export const StudioPenguinStage = forwardRef<
             </div>
           )}
           {transcript.length === 0 ? (
-            <p className="sv2-transcript-empty">동물들이 이야기를 시작하고 있어요.</p>
+            <p className="sv2-transcript-empty">{ui('동물들이 이야기를 시작하고 있어요.')}</p>
           ) : (
             transcript.map((entry, index) => (
               <p key={`${index}-${entry.speaker}`}>
-                <strong>{ANIMAL_LABELS[entry.speaker]}</strong> {entry.text}
+                <strong>{getAnimalLabel(entry.speaker, locale)}</strong> {entry.text}
               </p>
             ))
           )}

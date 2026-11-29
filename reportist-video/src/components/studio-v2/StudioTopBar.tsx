@@ -3,6 +3,7 @@ import {
   CircleHelp,
   Download,
   Globe,
+  Info,
   PanelLeftClose,
   PanelLeftOpen,
   RectangleHorizontal,
@@ -14,6 +15,7 @@ import { ThemeToggleButton } from '../common/ThemeToggleButton.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { getLandingPath, getLanguageCode, useI18n } from '../../i18n/index.tsx';
 import type { VideoOrientation } from '../../types/video.ts';
+import type { ExportBlockReason } from './types.ts';
 
 // components/studio-v2/StudioTopBar.tsx — 좌측 도크 토글/언어/설정/내보내기.
 // AI 모델 선택은 설정 모달(StudioV2SettingsModal)로 이관했다.
@@ -29,6 +31,7 @@ interface StudioTopBarProps {
   onExport: () => void;
   canExport: boolean;
   isExporting: boolean;
+  exportBlockReason?: ExportBlockReason;
   orientation: VideoOrientation;
   onOrientationChange: (o: VideoOrientation) => void;
 }
@@ -43,11 +46,49 @@ export const StudioTopBar = ({
   onExport,
   canExport,
   isExporting,
+  exportBlockReason = null,
   orientation,
   onOrientationChange,
 }: StudioTopBarProps) => {
   const { locale, currentLocaleInfo, ui, t } = useI18n();
   const languageCode = getLanguageCode(locale);
+
+  const resolvedBlockReason: ExportBlockReason =
+    exportBlockReason ?? (isExporting ? 'exporting' : !canExport ? 'needs-analysis' : null);
+  const isExportDisabled = !canExport || isExporting;
+
+  const exportBlockDetails: { hint: string; detail: string } | null = (() => {
+    if (!isExportDisabled || !resolvedBlockReason) return null;
+    switch (resolvedBlockReason) {
+      case 'no-videos':
+        return {
+          hint: ui('영상을 먼저 추가하세요'),
+          detail: ui('영상을 추가하고 AI 자동 편집을 실행하면 MP4 내보내기가 활성화돼요.'),
+        };
+      case 'needs-analysis':
+        return {
+          hint: ui('AI 편집 후 내보내기 가능'),
+          detail: ui('AI 자동 편집으로 하이라이트 장면을 먼저 골라야 MP4로 내보낼 수 있어요.'),
+        };
+      case 'analyzing':
+        return {
+          hint: ui('AI 분석 중…'),
+          detail: ui('AI 하이라이트 분석이 끝나면 MP4 내보내기가 자동으로 열려요.'),
+        };
+      case 'removing-clip':
+        return {
+          hint: ui('타임라인 정리 중…'),
+          detail: ui('삭제한 영상의 컷을 정리하는 중이에요. 잠시 후 내보낼 수 있어요.'),
+        };
+      case 'exporting':
+        return {
+          hint: ui('내보내는 중…'),
+          detail: ui('현재 MP4 영상을 렌더링하고 있어요.'),
+        };
+      default:
+        return null;
+    }
+  })();
 
   return (
     <header className="sv2-topbar">
@@ -144,16 +185,41 @@ export const StudioTopBar = ({
         </Tooltip>
       </div>
 
-      <button
-        type="button"
-        className="sv2-btn sv2-btn-primary"
-        onClick={onExport}
-        disabled={!canExport || isExporting}
-        data-tour="onboarding-export"
-        data-tour-ready={canExport && !isExporting ? 'true' : 'false'}
-      >
-        <Download size={16} /> {isExporting ? ui('내보내는 중…') : ui('MP4 내보내기')}
-      </button>
+      <div className="sv2-export-wrap">
+        {exportBlockDetails && !isExporting && (
+          <Tooltip content={exportBlockDetails.detail}>
+            <span
+              className="sv2-export-block-hint"
+              role="status"
+              aria-live="polite"
+              tabIndex={0}
+            >
+              <Info size={13} aria-hidden="true" />
+              <span>{exportBlockDetails.hint}</span>
+            </span>
+          </Tooltip>
+        )}
+        <Tooltip
+          content={exportBlockDetails ? exportBlockDetails.detail : ui('완성된 하이라이트를 MP4로 저장해요.')}
+        >
+          <span
+            className="sv2-export-guard"
+            tabIndex={isExportDisabled ? 0 : undefined}
+            aria-label={exportBlockDetails ? exportBlockDetails.detail : undefined}
+          >
+            <button
+              type="button"
+              className="sv2-btn sv2-btn-primary"
+              onClick={onExport}
+              disabled={isExportDisabled}
+              data-tour="onboarding-export"
+              data-tour-ready={canExport && !isExporting ? 'true' : 'false'}
+            >
+              <Download size={16} /> {isExporting ? ui('내보내는 중…') : ui('MP4 내보내기')}
+            </button>
+          </span>
+        </Tooltip>
+      </div>
     </header>
   );
 };

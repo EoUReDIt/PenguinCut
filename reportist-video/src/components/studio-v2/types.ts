@@ -3,6 +3,7 @@
 // 기존 ProStudioViewProps와 동일한 계약을 유지해 App의 상태/핸들러를 그대로 재사용한다.
 
 import type {
+  ClippingGuidanceOptions,
   ExportResolution,
   FinalVideoResult,
   HighlightMode,
@@ -20,10 +21,7 @@ import {
   getStoredShowSubtitle,
   getStoredShowTitle,
   formatDateByPattern,
-  formatDateWithAge,
-  getStoredBirthDate,
   getStoredDateFormat,
-  getStoredShowAge,
   parseDateTimeFromString,
 } from '../../services/videoMetadata.ts';
 import {
@@ -49,6 +47,15 @@ export interface StudioModelDisplay {
 /** 좌측 원본 영상 목록 정렬 방식. 'none'은 업로드 순서(정렬 전 상태)로 되돌린다. */
 export type VideoSortMode = 'asc' | 'desc' | 'none';
 
+/** MP4 내보내기 버튼이 비활성화된 구체적인 이유. */
+export type ExportBlockReason =
+  | 'no-videos'
+  | 'needs-analysis'
+  | 'analyzing'
+  | 'removing-clip'
+  | 'exporting'
+  | null;
+
 export interface StudioV2Props {
   result: FinalVideoResult | null;
   onUpdateFinalResult: (updated: FinalVideoResult) => void;
@@ -72,7 +79,9 @@ export interface StudioV2Props {
     customAudio?: File | null,
     bgmPresetId?: string,
     bgmVolume?: number,
-    highlightMode?: HighlightMode
+    highlightMode?: HighlightMode,
+    sourceVideos?: VideoItem[],
+    guidance?: ClippingGuidanceOptions
   ) => void;
   isProcessing: boolean;
   isPreparingVideos?: boolean;
@@ -188,7 +197,7 @@ export function formatClock(seconds: number): string {
 }
 
 /**
- * 촬영일 라벨. 저장된 날짜 표기 형식 · 아이 나이 옵션 · 현재 로케일을 반영한다.
+ * 촬영일 라벨. 저장된 날짜 표기 형식 · 현재 로케일을 반영한다.
  * timestamp 우선, 없으면 segment의 subtitleDate를 파싱한다.
  * 캔버스의 formatMetaDate와 같은 규칙을 사용해 화면과 힌트 문구가 항상 일치한다.
  */
@@ -204,8 +213,7 @@ export function formatShootDate(segment?: HighlightSegment | null): string {
     date = parseDateTimeFromString(segment.subtitleDate)?.date ?? null;
   }
   if (date) {
-    const base = formatDateByPattern(date, getStoredDateFormat());
-    return formatDateWithAge(base, date, getStoredShowAge(), getStoredBirthDate());
+    return formatDateByPattern(date, getStoredDateFormat());
   }
   return segment.subtitleDate || '';
 }

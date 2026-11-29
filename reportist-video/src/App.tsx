@@ -1,9 +1,9 @@
-﻿// App.tsx - Reportist Video 메인 애플리케이션 (i18n 다국어 지원)
+// App.tsx - Reportist Video 메인 애플리케이션 (i18n 다국어 지원)
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import './App.css';
 import { Toaster } from '@yusufceng1z/ding-react';
-import { notify } from './services/toastService.ts';
+import { configureToastLabels, notify } from './services/toastService.ts';
 import { ProStudioView } from './components/studio/ProStudioView.tsx';
 import { CenterStudioView } from './components/studio-v2/CenterStudioView.tsx';
 import {
@@ -25,10 +25,7 @@ import {
   extractVideoMetadata as extractMediaMetadata,
   formatVideoDate,
   formatDateByPattern,
-  formatDateWithAge,
   getStoredDateFormat,
-  getStoredShowAge,
-  getStoredBirthDate,
   extractGpsFromVideoFile,
   sortSegmentsByRecordedTime,
   getStoredAutoSortByRecordedTime,
@@ -38,6 +35,8 @@ import type { VideoSortMode } from './components/studio-v2/types.ts';
 import {
   refineSubtitlesWithContext,
   getStoredSubtitleTone,
+  generateUniqueProjectTitle,
+  isGenericProjectTitle,
 } from './services/subtitleRefineService.ts';
 import { primeAudioContext } from './services/audioPrimer.ts';
 import { backgroundGuard } from './services/backgroundKeepAlive.ts';
@@ -57,6 +56,8 @@ import type {
   ExportResolution,
   VideoOrientation,
   PortraitPlatform,
+  ClippingGuidanceOptions,
+  MusicBeatSummary,
 } from './types/video.ts';
 import { resolveFrameSpec, normalizeOrientation, resolvePortraitPlatform } from './services/frameSpec.ts';
 import {
@@ -94,6 +95,16 @@ import {
   isSpeechAnalysisSupported,
   type SilenceGap,
 } from './services/audioCutAnalysis.ts';
+import {
+  computeInitialAnalysisPriorSec,
+  estimateAnalysisRemainingSec,
+  type AnalysisBackendKind,
+} from './services/analysisEta.ts';
+import {
+  decodeMusicBeatMap,
+  isMusicBeatAnalysisSupported,
+} from './services/musicBeatAnalysis.ts';
+import { buildSeedPool } from './services/seedPoolGenerator.ts';
 import { AlertCircle } from 'lucide-react';
 import { useI18n } from './i18n/index.tsx';
 
@@ -107,6 +118,10 @@ const STUDIO_V2_ENABLED =
 
 export function App() {
   const { dict, locale, interpolate, ui } = useI18n();
+
+  useEffect(() => {
+    configureToastLabels(locale);
+  }, [locale]);
 
   // 1. 모델 상태 (재시작 시에도 유지되도록 localStorage 연동)
   const [models, setModels] = useState<FreeModelMeta[]>(INITIAL_VIDEO_MODELS);
@@ -220,14 +235,7 @@ export function App() {
         const ts = video.recordedTimestamp || video.file?.lastModified;
         if (!ts) return video;
         const targetDate = new Date(ts);
-        const base = formatDateByPattern(targetDate, getStoredDateFormat(), locale);
-        const metadataDate = formatDateWithAge(
-          base,
-          targetDate,
-          getStoredShowAge(),
-          getStoredBirthDate(),
-          locale
-        );
+        const metadataDate = formatDateByPattern(targetDate, getStoredDateFormat(), locale);
         if (metadataDate === video.metadataDate) return video;
         changed = true;
         return { ...video, metadataDate };
@@ -580,10 +588,24 @@ export function App() {
       ? Object.fromEntries(Object.entries(bridgeMap).filter(([segId]) => remainingIds.has(segId)))
       : bridgeMap;
 
+    const prunedSeeds = finalResult.seedPool
+      ?.map((seed) => ({
+        ...seed,
+        segments: seed.segments.filter((s) => s.sourceVideoId !== id),
+        unusedSegments: seed.unusedSegments.filter((s) => s.sourceVideoId !== id),
+      }))
+      .filter((seed) => seed.segments.length > 0)
+      .map((seed, idx) => ({ ...seed, slotIndex: idx }));
+
     setFinalResult({
       ...finalResult,
       segments: remainingSegments,
       unusedSegments: finalResult.unusedSegments?.filter((s) => s.sourceVideoId !== id),
+      seedPool: prunedSeeds && prunedSeeds.length > 0 ? prunedSeeds : undefined,
+      activeSeedIndex:
+        prunedSeeds && prunedSeeds.length > 0
+          ? Math.min(finalResult.activeSeedIndex ?? 0, prunedSeeds.length - 1)
+          : undefined,
       bridgeDurationMap: nextBridgeMap,
       duration: Math.max(
         0,
@@ -641,10 +663,24 @@ export function App() {
         : bridgeMap;
       const remainingVideos = videos.filter((v) => !idSet.has(v.id));
 
+      const prunedSeeds = prev.seedPool
+        ?.map((seed) => ({
+          ...seed,
+          segments: seed.segments.filter((s) => !idSet.has(s.sourceVideoId)),
+          unusedSegments: seed.unusedSegments.filter((s) => !idSet.has(s.sourceVideoId)),
+        }))
+        .filter((seed) => seed.segments.length > 0)
+        .map((seed, idx) => ({ ...seed, slotIndex: idx }));
+
       return {
         ...prev,
         segments: remainingSegments,
         unusedSegments: prev.unusedSegments?.filter((s) => !idSet.has(s.sourceVideoId)),
+        seedPool: prunedSeeds && prunedSeeds.length > 0 ? prunedSeeds : undefined,
+        activeSeedIndex:
+          prunedSeeds && prunedSeeds.length > 0
+            ? Math.min(prev.activeSeedIndex ?? 0, prunedSeeds.length - 1)
+            : undefined,
         bridgeDurationMap: nextBridgeMap,
         duration: Math.max(
           0,
@@ -823,10 +859,15 @@ export function App() {
     bgmPresetId = 'none',
     bgmVol = 0.35,
     highlightMode: HighlightMode = currentHighlightMode,
-    sourceVideos?: VideoItem[]
+    sourceVideos?: VideoItem[],
+    guidance?: ClippingGuidanceOptions
   ) => {
     const videosToProcess = sourceVideos ?? videos;
     if (videosToProcess.length === 0) return;
+    const normalizedPrompt = guidance?.clippingPrompt?.trim().slice(0, 300) || '';
+    const musicAssistFile = guidance?.musicAssistEnabled
+      ? (guidance.musicAssistFile ?? customAudio ?? null)
+      : null;
 
     // 선택한 방식을 즉시 기기에도 기억해 둔다.
     setStoredHighlightMode(highlightMode);
@@ -878,6 +919,67 @@ export function App() {
       return v ? candidateBudget(base, v.duration, highlightMode) : base;
     };
 
+    const VIDEO_ANALYSIS_CONCURRENCY = 4;
+    const analysisStartedAtMs = Date.now();
+    const videosNeedingAi = updatedVideos.filter((v) => {
+      const sameMode =
+        normalizeHighlightMode(v.analysisMode) === highlightMode &&
+        v.analysisTargetSec === budgetFor(v.id) &&
+        (v.analysisPromptSignature ?? '') === normalizedPrompt;
+      return !(v.status === 'analyzed' && v.segments && v.segments.length > 0 && sameMode);
+    });
+    const analysisBackendKind: AnalysisBackendKind = isLocalAiActive()
+      ? 'local-ollama'
+      : !isByokActive() && !isHostedGatewayEnabled()
+      ? 'local-rules'
+      : 'cloud';
+    const initialPriorSec = computeInitialAnalysisPriorSec({
+      videosToAnalyzeCount: videosNeedingAi.length,
+      reusedVideosCount: totalVideos - videosNeedingAi.length,
+      totalSourceDurationSec: videosNeedingAi.reduce((sum, v) => sum + (v.duration || 0), 0),
+      concurrency: VIDEO_ANALYSIS_CONCURRENCY,
+      backendKind: analysisBackendKind,
+      hasMusicAssist: Boolean(musicAssistFile),
+      enableSnapCuts: getStoredSnapCuts() && isShotSnappingSupported(),
+      enableSpeechSafe:
+        highlightMode !== 'quick-cut' && getStoredSpeechSafeCuts() && isSpeechAnalysisSupported(),
+    });
+    let smoothedRemainingSec: number | undefined = initialPriorSec;
+    let overallProgressFloor = 0;
+    let postProcessEtaTimer: number | null = null;
+
+    const computeNextProgressAndEta = (rawPct: number, queueWaitSec?: number) => {
+      const pct = Math.min(99, Math.max(overallProgressFloor, Math.round(rawPct)));
+      overallProgressFloor = pct;
+      const elapsedSec = (Date.now() - analysisStartedAtMs) / 1000;
+      smoothedRemainingSec = estimateAnalysisRemainingSec({
+        elapsedSec,
+        progressPercent: pct,
+        priorTotalSec: initialPriorSec,
+        previousRemainingSec: smoothedRemainingSec,
+        queueWaitSec,
+      });
+      return {
+        progressPercent: pct,
+        estimatedRemainingSec: smoothedRemainingSec,
+      };
+    };
+
+    const setPostProcessProgress = (targetPct: number, statusMessage: string) => {
+      const { progressPercent, estimatedRemainingSec } = computeNextProgressAndEta(targetPct);
+      setProgress((prev) => ({
+        ...prev,
+        step: 'processing',
+        currentPhase: 'analyze',
+        progressPercent,
+        statusMessage,
+        startedAtMs: analysisStartedAtMs,
+        estimatedRemainingSec,
+        liveReasoning: '',
+        liveContent: '',
+      }));
+    };
+
     // 진행률 완전 초기화 (이전 실행 결과로 인한 99%/100% 잔여값 방지)
     setProgress({
       step: 'processing',
@@ -889,6 +991,8 @@ export function App() {
       reasoningLogs: [],
       liveReasoning: '',
       liveContent: '',
+      startedAtMs: analysisStartedAtMs,
+      estimatedRemainingSec: initialPriorSec,
     });
 
     const addLog = (msg: string) => {
@@ -956,7 +1060,6 @@ export function App() {
     // 영상별 진행률(0~100)을 합산해 전체 진행률을 계산한다.
     // 병렬 분석 중에도 "완료된 영상 비율"만큼 정확히 전진하므로 특정 영상이 늦게 끝나도
     // 진행률이 99%에서 멈추지 않는다.
-    const VIDEO_ANALYSIS_CONCURRENCY = 4;
     const videoProgressPct = new Array<number>(totalVideos).fill(0);
     const getOverallPct = () =>
       totalVideos > 0 ? videoProgressPct.reduce((sum, pct) => sum + pct, 0) / totalVideos : 0;
@@ -1018,13 +1121,21 @@ export function App() {
         ? 'analyze'
         : 'extract';
 
+      // 워커 단계(프레임 추출 + AI 분석)는 전체 진행률의 0~86%를 차지하고,
+      // 남은 86~100%는 장면 맞춤·자막 정제·음악 비트·썸네일 후처리에 배분한다.
+      const workerScaledPct = Math.min(86, Math.round(getOverallPct() * 0.86));
+      const { progressPercent, estimatedRemainingSec } = computeNextProgressAndEta(
+        workerScaledPct,
+        allQueued ? focused?.estimatedWaitSec : undefined
+      );
+
       setProgress((prev) => ({
         ...prev,
         step: 'processing',
         currentPhase,
         currentVideoIndex: focusIdx >= 0 ? focusIdx : 0,
         totalVideos,
-        progressPercent: Math.min(99, Math.floor(getOverallPct())),
+        progressPercent,
         statusMessage: aggregateStatusMessage(),
         isQueued: allQueued,
         queuePosition: allQueued ? focused?.queuePosition : undefined,
@@ -1034,6 +1145,8 @@ export function App() {
         liveContent: '',
         videoTasks: videoTasks.map((task) => ({ ...task })),
         focusedVideoId: focused?.videoId,
+        startedAtMs: analysisStartedAtMs,
+        estimatedRemainingSec,
       }));
     };
 
@@ -1089,10 +1202,11 @@ export function App() {
           setTask(i, { liveText: '' });
         };
 
-        // 같은 방식 + 같은 영상별 예산일 때만 이전 컷을 재사용한다 (목표 길이를 바꾸면 다시 분석)
+        // 같은 방식 + 같은 영상별 예산 + 같은 프롬프트일 때만 이전 컷을 재사용한다
         const isSameAnalysisMode =
           normalizeHighlightMode(currentVideo.analysisMode) === highlightMode &&
-          currentVideo.analysisTargetSec === budgetFor(currentVideo.id);
+          currentVideo.analysisTargetSec === budgetFor(currentVideo.id) &&
+          (currentVideo.analysisPromptSignature ?? '') === normalizedPrompt;
         if (
           currentVideo.status === 'analyzed' &&
           currentVideo.segments &&
@@ -1271,6 +1385,7 @@ export function App() {
                 targetSeconds: budgetFor(currentVideo.id),
                 refineFrames,
                 scanCacheFileKey,
+                userPrompt: normalizedPrompt || undefined,
                 onTwoPass: (ev) => {
                   lastActivityTimestamp = Date.now();
                   if (ev.phase === 'scan') {
@@ -1481,6 +1596,7 @@ export function App() {
         currentVideo.segments = segments;
         currentVideo.analysisMode = highlightMode;
         currentVideo.analysisTargetSec = budgetFor(currentVideo.id);
+        currentVideo.analysisPromptSignature = normalizedPrompt;
         currentVideo.status = 'analyzed';
         setVideos([...updatedVideos]);
 
@@ -1589,12 +1705,17 @@ export function App() {
 
       // 2. 실시간 타임라인 시퀀스 구성 (초기 인코딩 없이 즉시 실시간 프리뷰 진입)
       // 영상별 AI 추론 미리보기가 남아 있으면 후처리 단계 안내 문구를 가려 99%에서 멈춘 것처럼 보이므로 비운다.
-      setProgress((prev) => ({
-        ...prev,
-        liveReasoning: '',
-        liveContent: '',
-        statusMessage: ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'),
-      }));
+      setPostProcessProgress(86, ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'));
+      // 후처리 단계에서도 남은 시간이 0.5초마다 부드럽게 카운트다운되도록 경량 타이머 유지
+      postProcessEtaTimer = window.setInterval(() => {
+        if (signal.aborted) return;
+        const { estimatedRemainingSec } = computeNextProgressAndEta(overallProgressFloor);
+        setProgress((prev) =>
+          prev.step === 'processing'
+            ? { ...prev, estimatedRemainingSec }
+            : prev
+        );
+      }, 500);
 
       let analyzedSegments = updatedVideos.flatMap((v) => v.segments);
       // 제안 0010: 영상별 몫 대신 전체 후보에서 점수 순으로 고른다 ("영상마다 고르게 나누기"가 켜져 있으면 생략)
@@ -1638,7 +1759,7 @@ export function App() {
       // 제안 0007: 목표 길이 맞춤 뒤 컷 경계를 실제 장면 전환/차분한 지점에 맞춘다.
       // (맞춤 전에 하면 맞춤 단계의 트리밍이 스냅을 다시 흐트러뜨린다) 실패해도 원래 컷을 쓴다.
       if (rawSegments.length > 0 && getStoredSnapCuts() && isShotSnappingSupported()) {
-        setProgress((prev) => ({ ...prev, statusMessage: ui('컷 경계를 장면 전환에 맞추고 있어요...') }));
+        setPostProcessProgress(88, ui('컷 경계를 장면 전환에 맞추고 있어요...'));
         try {
           const boundariesById: Record<string, Boundaries | undefined> = {};
           for (const v of updatedVideos) {
@@ -1683,7 +1804,7 @@ export function App() {
         getStoredSpeechSafeCuts() &&
         isSpeechAnalysisSupported()
       ) {
-        setProgress((prev) => ({ ...prev, statusMessage: ui('말이 끊기지 않게 컷을 다듬고 있어요...') }));
+        setPostProcessProgress(90, ui('말이 끊기지 않게 컷을 다듬고 있어요...'));
         try {
           const gapsById: Record<string, SilenceGap[] | undefined> = {};
           for (const v of updatedVideos) {
@@ -1723,6 +1844,7 @@ export function App() {
       // 2-1. 전체 맥락 기반 자막 브이로그화 정제 (감성 브이로그 디폴트 톤 적용)
       try {
         const storedTone = getStoredSubtitleTone();
+        setPostProcessProgress(91, ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'));
         addLog(`✨ 전체 맥락을 분석하여 브이로그 자막으로 다듬는 중... (${storedTone})`);
         const refinedMap = await refineSubtitlesWithContext({
           segments: allSegments,
@@ -1732,11 +1854,14 @@ export function App() {
           model: selectedModel,
           signal,
           highlightMode,
-          onProgress: (done, total) =>
-            setProgress((prev) => ({
-              ...prev,
-              statusMessage: ui('자막을 다듬고 있어요... ({done}/{total})', { done, total }),
-            })),
+          clippingPrompt: normalizedPrompt || undefined,
+          onProgress: (done, total) => {
+            const subPct = 91 + Math.round((done / Math.max(1, total)) * 5);
+            setPostProcessProgress(
+              subPct,
+              ui('자막을 다듬고 있어요... ({done}/{total})', { done, total })
+            );
+          },
         });
 
         for (const seg of allSegments) {
@@ -1757,12 +1882,86 @@ export function App() {
         console.warn('[Subtitle] Contextual refine error:', refineErr);
       }
 
-      // AI가 추천한 제목이 있고, 사용자가 직접 수정한 제목이 없으면 자동 적용
+      // 2-2. 프로젝트 고유 제목이 비어 있거나 일반 플레이스홀더이면 전체 컷 맥락으로 고유 제목 생성
       const isDefaultOrEmptyTitle =
         !overlayOpts?.titleText ||
         !overlayOpts.titleText.trim() ||
-        overlayOpts.titleText.trim() === dict.player.defaultTitleText.trim();
+        overlayOpts.titleText.trim() === dict.player.defaultTitleText.trim() ||
+        isGenericProjectTitle(overlayOpts.titleText);
 
+      if (isDefaultOrEmptyTitle && isGenericProjectTitle(aiDiscoveredTitle)) {
+        try {
+          setPostProcessProgress(97, ui('AI 프로젝트 제목을 만들고 있어요...'));
+          const storedTone = getStoredSubtitleTone();
+          const generated = await generateUniqueProjectTitle({
+            segments: allSegments,
+            locale,
+            tone: storedTone,
+            model: selectedModel,
+            signal,
+            clippingPrompt: normalizedPrompt || undefined,
+          });
+          if (generated.title && !isGenericProjectTitle(generated.title)) {
+            aiDiscoveredTitle = generated.title;
+            addLog(`✨ AI 프로젝트 제목 생성: ${aiDiscoveredTitle}`);
+          }
+        } catch (titleErr) {
+          console.warn('[Title] Unique title generation warning:', titleErr);
+        }
+      }
+
+      // 2-3. 음악 보조 클리핑(선택 옵션) 비트·에너지 피크 분석 + 최대 4개 대안 편집 시드 풀 생성
+      let musicBeatSummary: MusicBeatSummary | null = null;
+      if (musicAssistFile && isMusicBeatAnalysisSupported()) {
+        setPostProcessProgress(98, ui('음악 비트와 에너지 피크를 분석해 컷을 맞추고 있어요...'));
+        try {
+          musicBeatSummary = await decodeMusicBeatMap(musicAssistFile, { signal });
+          if (musicBeatSummary && musicBeatSummary.beatTimesSec.length > 0) {
+            addLog(
+              ui('🎵 음악 비트 분석 완료: {bpm} BPM · 비트 {beats}개 · 에너지 피크 {peaks}개', {
+                bpm: musicBeatSummary.estimatedBpm || '-',
+                beats: musicBeatSummary.beatTimesSec.length,
+                peaks: musicBeatSummary.energyPeaksSec.length,
+              })
+            );
+          } else {
+            addLog(ui('ℹ️ 선택한 음악에서 뚜렷한 비트를 찾지 못해 기본 리듬으로 편집해요'));
+          }
+        } catch (musicErr) {
+          if (signal.aborted) throw musicErr;
+          console.warn('[musicBeatAnalysis] 비트 분석 생략', musicErr);
+        }
+      }
+
+      const durationsById = Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration]));
+      const videoMap = new Map(updatedVideos.map((v) => [v.id, v]));
+      const allCandidateSegments = updatedVideos.flatMap((v) => v.segments);
+      const introOffsetSec = overlayOpts?.showIntro ? (overlayOpts.introDurationSec ?? 2.0) : 0;
+      const seedPool = buildSeedPool(allSegments, allCandidateSegments, {
+        mode: highlightMode,
+        durationsById,
+        targetTotalSec,
+        sortSegments: getStoredAutoSortByRecordedTime()
+          ? (list) => sortSegmentsByRecordedTime(list, videoMap)
+          : undefined,
+        musicBeatMap: musicBeatSummary,
+        introDurationSec: introOffsetSec,
+      });
+
+      const primarySeed = seedPool[0];
+      const finalActiveSegments = primarySeed?.segments ?? allSegments;
+      const finalUnusedSegments =
+        primarySeed?.unusedSegments ?? (unusedSegments.length > 0 ? unusedSegments : []);
+
+      if (seedPool.length > 1) {
+        addLog(
+          ui('🎲 최대 4개 중 {count}가지 합리적인 대안 편집 시드를 준비했어요', {
+            count: seedPool.length,
+          })
+        );
+      }
+
+      // AI가 추천/생성한 제목이 있고, 사용자가 직접 수정한 제목이 없으면 자동 적용하고 Studio 상태에도 동기화
       if (aiDiscoveredTitle && isDefaultOrEmptyTitle) {
         if (!overlayOpts) {
           overlayOpts = {
@@ -1781,20 +1980,21 @@ export function App() {
             outroVideoFile: null,
           };
         } else {
-          overlayOpts.titleText = aiDiscoveredTitle;
-          overlayOpts.showTitle = true;
+          overlayOpts = {
+            ...overlayOpts,
+            titleText: aiDiscoveredTitle,
+            showTitle: true,
+          };
         }
+        setCurrentOverlayOptions({ ...overlayOpts });
       }
 
       // 3. 16:9 유튜브 고화질 썸네일 자동 생성
+      setPostProcessProgress(99, ui('AI 추천 썸네일 및 실시간 타임라인 준비 중...'));
       setProgress((prev) => ({
         ...prev,
-        step: 'processing',
-        currentPhase: 'analyze',
         currentVideoIndex: totalVideos - 1,
         totalVideos,
-        progressPercent: Math.floor(getOverallPct()),
-        statusMessage: ui('AI 추천 썸네일 및 실시간 타임라인 준비 중...'),
         reasoningLogs: [...logs],
       }));
 
@@ -1894,10 +2094,10 @@ export function App() {
         console.warn('Thumbnail generation warning:', thumbErr);
       }
 
-      const bridgeMap = computeBridgeDurationMap(allSegments, overlayOpts);
+      const bridgeMap = computeBridgeDurationMap(finalActiveSegments, overlayOpts);
       const introDur = overlayOpts?.showIntro ? 1.6 : 0;
       const outroDur = overlayOpts?.showOutro ? 1.8 : 0;
-      const segsAndBridgesDur = allSegments.reduce(
+      const segsAndBridgesDur = finalActiveSegments.reduce(
         (sum, s) => sum + s.duration + (bridgeMap[s.id] ?? 0),
         0
       );
@@ -1911,8 +2111,12 @@ export function App() {
         introDuration: introDur,
         outroDuration: outroDur,
         bridgeDurationMap: bridgeMap,
-        segments: allSegments,
-        unusedSegments: unusedSegments.length > 0 ? unusedSegments : undefined,
+        segments: finalActiveSegments,
+        unusedSegments: finalUnusedSegments.length > 0 ? finalUnusedSegments : undefined,
+        seedPool: seedPool.length > 0 ? seedPool : undefined,
+        activeSeedIndex: seedPool.length > 0 ? 0 : undefined,
+        musicBeatSummary: musicBeatSummary ?? undefined,
+        appliedPrompt: normalizedPrompt || undefined,
         originalTotalDuration: origTotalDuration,
         fileSize: 0,
         thumbnailUrl: generatedThumbnailUrl,
@@ -1927,12 +2131,13 @@ export function App() {
         aiThumbnailRecommendations,
       };
 
-      addLog(`✨ 실시간 하이라이트 타임라인 구성 완료 (${allSegments.length}개 구간, 총 ${computedDuration.toFixed(1)}초)`);
+      addLog(`✨ 실시간 하이라이트 타임라인 구성 완료 (${finalActiveSegments.length}개 구간, 총 ${computedDuration.toFixed(1)}초)`);
 
       setFinalResult(result);
       setProgress((prev) => ({
         ...prev,
         progressPercent: 100,
+        estimatedRemainingSec: 0,
       }));
       setCurrentStep('result');
       window.location.hash = '#studio';
@@ -1941,6 +2146,7 @@ export function App() {
         ...prev,
         progressPercent: 0,
         statusMessage: '',
+        estimatedRemainingSec: undefined,
       }));
       if (signal.aborted) {
         console.info('Processing cancelled by user.');
@@ -1960,6 +2166,10 @@ export function App() {
         setCurrentStep(finalResult ? 'result' : 'upload');
       }
     } finally {
+      if (postProcessEtaTimer !== null) {
+        window.clearInterval(postProcessEtaTimer);
+        postProcessEtaTimer = null;
+      }
       backgroundGuard.stop();
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityOrFocus);

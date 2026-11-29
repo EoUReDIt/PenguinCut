@@ -20,14 +20,9 @@ import { getStoredBalanceClips, setStoredBalanceClips } from '../../services/hig
 import {
   formatDateByPattern,
   getStoredAutoSortByRecordedTime,
-  getStoredBirthDate,
-  getStoredDateFormat,
-  getStoredShowAge,
   getStoredShowDate,
   getStoredShowSubtitle,
   setStoredAutoSortByRecordedTime,
-  setStoredBirthDate,
-  setStoredShowAge,
   setStoredShowDate,
   setStoredShowSubtitle,
   setStoredShowTitle,
@@ -50,10 +45,10 @@ import {
 import type { HighlightMode, SubtitleTone, VideoOverlayOptions } from '../../types/video.ts';
 import type { StudioModelDisplay } from './types.ts';
 import {
-  ANIMAL_LABELS,
   ANIMAL_MBTI,
-  ANIMAL_PERSONAS,
   ANIMAL_SPECIES,
+  getAnimalLabel,
+  getAnimalPersona,
   type AnimalSpecies,
 } from './penguin-stage/species.ts';
 import { Tooltip } from '../ui/Tooltip.tsx';
@@ -121,7 +116,7 @@ export const StudioV2SettingsModal = ({
   animal,
   onAnimalChange,
 }: StudioV2SettingsModalProps) => {
-  const { ui, t } = useI18n();
+  const { ui, t, locale } = useI18n();
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useModalScrollLock(isOpen, {
@@ -144,15 +139,18 @@ export const StudioV2SettingsModal = ({
   // 모달을 여는 순간의 프로젝트 상태를 읽되, 열려 있는 동안 prop이 바뀌어도 다른 설정을 초기화하지 않도록 ref로 보관한다.
   const showTitlePropRef = useRef(showTitleProp);
   showTitlePropRef.current = showTitleProp;
-  const [showAge, setShowAge] = useState<boolean>(getStoredShowAge);
-  const [birthDate, setBirthDate] = useState<string>(getStoredBirthDate);
   const [selectedAnimal, setSelectedAnimal] = useState<AnimalSpecies>(animal);
   const animalPropRef = useRef(animal);
   animalPropRef.current = animal;
+  const [confirmReset, setConfirmReset] = useState(false);
 
   // 모달을 열 때마다 다른 탭/레거시 화면에서 바뀐 저장값을 다시 읽어 온다.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setConfirmReset(false);
+      return;
+    }
+    setConfirmReset(false);
     setActiveSection('ai');
     setHighlightMode(getStoredHighlightMode());
     setTargetLength(getStoredTargetLength());
@@ -165,8 +163,6 @@ export const StudioV2SettingsModal = ({
     setShowDate(getStoredShowDate());
     setShowSubtitle(getStoredShowSubtitle());
     setShowTitle(showTitlePropRef.current);
-    setShowAge(getStoredShowAge());
-    setBirthDate(getStoredBirthDate());
     setSelectedAnimal(animalPropRef.current);
   }, [isOpen]);
 
@@ -239,13 +235,6 @@ export const StudioV2SettingsModal = ({
     setShowTitle(next);
     setStoredShowTitle(next);
     onOverlayChange?.({ showTitle: next });
-    onChange?.();
-  };
-
-  const toggleAge = () => {
-    const next = !showAge;
-    setShowAge(next);
-    setStoredShowAge(next);
     onChange?.();
   };
 
@@ -543,22 +532,25 @@ export const StudioV2SettingsModal = ({
                 <span>{ui('설원에서 함께 있을 동물을 골라요. 우클릭하면 그 동물이 걸어가요.')}</span>
               </div>
               <div className="sv2-settings-chips">
-                {ANIMAL_SPECIES.map((species) => (
-                  <button
-                    key={species}
-                    type="button"
-                    className="sv2-settings-chip"
-                    data-active={selectedAnimal === species}
-                    aria-pressed={selectedAnimal === species}
-                    title={`${ANIMAL_PERSONAS[species].keyword} · ${ANIMAL_PERSONAS[species].style}`}
-                    onClick={() => {
-                      setSelectedAnimal(species);
-                      onAnimalChange(species);
-                    }}
-                  >
-                    {ANIMAL_LABELS[species]} · {ANIMAL_MBTI[species]}
-                  </button>
-                ))}
+                {ANIMAL_SPECIES.map((species) => {
+                  const persona = getAnimalPersona(species, locale);
+                  return (
+                    <button
+                      key={species}
+                      type="button"
+                      className="sv2-settings-chip"
+                      data-active={selectedAnimal === species}
+                      aria-pressed={selectedAnimal === species}
+                      title={`${persona.keyword} · ${persona.style}`}
+                      onClick={() => {
+                        setSelectedAnimal(species);
+                        onAnimalChange(species);
+                      }}
+                    >
+                      {getAnimalLabel(species, locale)} · {ANIMAL_MBTI[species]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -599,40 +591,6 @@ export const StudioV2SettingsModal = ({
                 {formatDateByPattern(new Date(), dateFormat)} ›
               </button>
             </div>
-
-            <div className="sv2-settings-row">
-              <div className="sv2-settings-row-text">
-                <strong>{t('settingsModal.ageOption')}</strong>
-                <span>{t('settingsModal.ageOptionDesc')}</span>
-              </div>
-              <button
-                type="button"
-                className="sv2-switch"
-                data-on={showAge}
-                aria-label={t('settingsModal.ageOption')}
-                onClick={toggleAge}
-              />
-            </div>
-
-            {showAge && (
-              <div className="sv2-settings-row">
-                <div className="sv2-settings-row-text">
-                  <strong>{t('settingsModal.birthDateLabel')}</strong>
-                  <span>{t('settingsModal.birthDatePrompt')}</span>
-                </div>
-                <input
-                  type="date"
-                  className="sv2-input sv2-settings-date-input"
-                  value={birthDate}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setBirthDate(next);
-                    setStoredBirthDate(next);
-                    onChange?.();
-                  }}
-                />
-              </div>
-            )}
           </section>
 
           <section className="sv2-settings-section" hidden={activeSection !== 'tools'}>
@@ -658,15 +616,41 @@ export const StudioV2SettingsModal = ({
             <div className="sv2-settings-row">
               <div className="sv2-settings-row-text">
                 <strong>{t('projects.newProjectBtn')}</strong>
-                <span>{t('settingsModal.resetDesc')}</span>
+                <span>
+                  {confirmReset
+                    ? ui('현재 올린 영상과 편집 내용이 모두 사라져요. 새 작업을 시작할까요?')
+                    : t('settingsModal.resetDesc')}
+                </span>
               </div>
-              <button
-                type="button"
-                className="sv2-btn sv2-btn-sm sv2-btn-ghost sv2-settings-danger"
-                onClick={onResetProject}
-              >
-                <RotateCcw size={13} /> {t('projects.newProjectBtn')}
-              </button>
+              {confirmReset ? (
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="sv2-btn sv2-btn-sm sv2-btn-ghost"
+                    onClick={() => setConfirmReset(false)}
+                  >
+                    {ui('취소')}
+                  </button>
+                  <button
+                    type="button"
+                    className="sv2-btn sv2-btn-sm sv2-settings-danger"
+                    onClick={() => {
+                      setConfirmReset(false);
+                      onResetProject();
+                    }}
+                  >
+                    <RotateCcw size={13} /> {ui('초기화 확인')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="sv2-btn sv2-btn-sm sv2-btn-ghost sv2-settings-danger"
+                  onClick={() => setConfirmReset(true)}
+                >
+                  <RotateCcw size={13} /> {t('projects.newProjectBtn')}
+                </button>
+              )}
             </div>
           </section>
 

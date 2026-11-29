@@ -348,6 +348,8 @@ export interface AnalyzeVideoParams extends VideoAnalysisStreamCallbacks {
   scanCacheFileKey?: string;
   /** 제안 0009: 2단계 진행 상황 알림 (UI 상태·로그용) */
   onTwoPass?: (event: TwoPassEvent) => void;
+  /** Optional user-provided clipping direction / details to steer highlight selection */
+  userPrompt?: string;
 }
 
 export type TwoPassEvent =
@@ -755,7 +757,9 @@ export async function analyzeVideoHighlights({
   refineFrames,
   scanCacheFileKey,
   onTwoPass,
+  userPrompt,
 }: AnalyzeVideoParams): Promise<HighlightSegment[]> {
+  const sanitizedUserPrompt = userPrompt?.trim().slice(0, 300) || '';
   const rawDuration =
     Number.isFinite(videoDuration) && videoDuration > 0
       ? videoDuration
@@ -1071,7 +1075,9 @@ export async function analyzeVideoHighlights({
         ? getTargetSegmentPolicy(targetSeconds, roundedDuration, highlightMode)
         : null;
     const k = getRegionCount(preTarget?.maxCount);
-    const cacheKey = scanCacheFileKey ? scanCacheKey({ fileKey: scanCacheFileKey, model: model || '', k }) : null;
+    const cacheKey = scanCacheFileKey
+      ? scanCacheKey({ fileKey: scanCacheFileKey, model: model || '', k, userPrompt: sanitizedUserPrompt })
+      : null;
     try {
       let regions = cacheKey ? getCachedScan(cacheKey) : undefined;
       const cached = Boolean(regions);
@@ -1079,7 +1085,13 @@ export async function analyzeVideoHighlights({
         onTwoPass?.({ phase: 'scan', frames: frames.length });
         const ping = () => onActivity?.();
         const scanRaw = await runPrompt(
-          buildScanPrompt({ frameCount: frames.length, videoName, duration: roundedDuration, k }),
+          buildScanPrompt({
+            frameCount: frames.length,
+            videoName,
+            duration: roundedDuration,
+            k,
+            userPrompt: sanitizedUserPrompt,
+          }),
           frames,
           { onActivity, onStreamOpen: ping, onReasoningDelta: ping, onContentDelta: ping },
           false
@@ -1200,12 +1212,16 @@ A highlight video MUST be concise, punchy, and condensed (cutting out all boring
     : `3. INTERVAL COUNT (MANDATORY >= 1): Return 1 to 3 peak intervals (1 single climax interval is preferred; maximum 3). NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned.
 4. INDIVIDUAL INTERVAL LENGTH: Each interval MUST be between ${storyMinInterval} seconds and ${storyMaxInterval} seconds. NEVER return an interval longer than 5.0 seconds.`;
 
+  const userDirectionBlock = sanitizedUserPrompt
+    ? `\n\nUSER CLIPPING DIRECTION (HIGH PRIORITY):\n${sanitizedUserPrompt}\nPrioritize moments matching this user direction, give them higher 'score', and avoid scenes the user asked to skip — while still honoring all strict duration and JSON rules below.`
+    : '';
+
   const storyPrompt = `You are an elite cinematic video director and highlight editor.
 We have extracted ${frames.length} sequential keyframes from the video "${videoName}" (Total Duration: ${roundedDuration} seconds).
 Each keyframe is labeled with its exact timestamp in seconds.${twoPassRegions ? `\n${buildRegionNote(twoPassRegions)}` : ''}
 
 YOUR OBJECTIVE:
-${storyObjective}
+${storyObjective}${userDirectionBlock}
 
 STRICT DURATION & SELECTION RULES:
 ${storyDurationRule}
@@ -1252,7 +1268,7 @@ Each keyframe is labeled with its exact timestamp in seconds.
 
 YOUR OBJECTIVE:
 Build a fast, rhythmic 1-second-cut highlight montage from the most distinct, expressive, and visually interesting moments.
-A short video may only produce 1-2 cuts, but a longer video MUST produce more cuts (up to ${Math.max(12, quickCutRange.max)}) instead of one long scene.
+A short video may only produce 1-2 cuts, but a longer video MUST produce more cuts (up to ${Math.max(12, quickCutRange.max)}) instead of one long scene.${userDirectionBlock}
 
 STRICT DURATION & SELECTION RULES:
 1. INTERVAL COUNT (MANDATORY >= 1): Return between ${quickCutRange.min} and ${quickCutRange.max} intervals for this ${roundedDuration}-second video. NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned. Never collapse a long video into only 1-2 cuts either.

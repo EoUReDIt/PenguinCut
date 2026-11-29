@@ -97,6 +97,10 @@ export function cleanSubtitleRuleBased(
     /의\s*순간/g,
     /순간$/g,
     /장면$/g,
+    /\b(the\s+)?(best\s+)?climax(\s+moment|\s+scene)?\b/gi,
+    /\bdramatic\s+(moment|scene)\b/gi,
+    /\baction\s+(moment|scene)\b/gi,
+    /\bhighlight\s+(moment|scene)\b/gi,
   ];
 
   for (const pattern of clichés) {
@@ -186,6 +190,8 @@ export interface RefineSubtitlesParams {
   onProgress?: (completed: number, total: number) => void;
   /** AI 호출이 실패해 룰 기반 폴백으로 처리된 청크가 있을 때 호출 */
   onFallback?: (info: { failedBatches: number; totalBatches: number }) => void;
+  /** Optional user-provided clipping direction to align caption focus */
+  clippingPrompt?: string;
 }
 
 type SegmentContext = {
@@ -246,11 +252,29 @@ function getToneInstructions(selectedTone: SubtitleTone, loc: string): string {
     }
   }
 
-  return `
- [Tone: Natural Vlog Style]
- - Rewrite into natural, warm, human-like vlog subtitles.
- - NEVER use robotic phrases like "climax", "action moment", "highlight scene", or "dramatic moment".
- - Make it sound like a real creator's caption.`;
+  switch (selectedTone) {
+    case 'shorts':
+      return `
+ [Tone: Energetic Shorts & Reels]
+ - Write punchy, scroll-stopping, witty captions with high energy.
+ - NEVER use robotic words like "climax", "action moment", "highlight scene", or "dramatic moment".`;
+    case 'natural':
+      return `
+ [Tone: Warm & Conversational]
+ - Write relaxed, friendly captions as if sharing the moment with friends.
+ - NEVER use robotic words like "climax", "action moment", or "highlight scene".`;
+    case 'minimal':
+      return `
+ [Tone: Clean & Minimal]
+ - Write crisp, understated captions focusing purely on the key action or vibe.
+ - NEVER use filler, hype, or robotic labels like "climax" or "highlight scene".`;
+    case 'vlog':
+    default:
+      return `
+ [Tone: Cinematic Vlog]
+ - Rewrite into warm, evocative, human-like creator captions that flow like a story.
+ - NEVER use robotic phrases like "climax", "action moment", "highlight scene", or "dramatic moment".`;
+  }
 }
 
 function buildPrompts(params: {
@@ -261,14 +285,16 @@ function buildPrompts(params: {
   tone: SubtitleTone;
   locale: string;
   isQuickCut: boolean;
+  clippingPrompt?: string;
 }): { systemPrompt: string; userPrompt: string } {
-  const { chunk, totalCount, videoTitle, targetLangName, tone, locale, isQuickCut } = params;
+  const { chunk, totalCount, videoTitle, targetLangName, tone, locale, isQuickCut, clippingPrompt } = params;
+  const cleanDirection = clippingPrompt?.trim().slice(0, 300);
 
   const systemPrompt = `You are a professional YouTube vlog editor and caption director.
 Your job is to read sequential video clips from a timeline and polish the robotic, dry AI scene titles into cohesive, emotionally engaging, and natural vlog captions that connect together into a smooth story.`;
 
   const userPrompt = `Overall Video Title: "${videoTitle || 'Vlog Highlight'}"
-Target Language: ${targetLangName}
+Target Language: ${targetLangName}${cleanDirection ? `\nUser Edit Focus: "${cleanDirection}"` : ''}
 
 [CRITICAL LANGUAGE RULE]
 - Every subtitle you output MUST be written in ${targetLangName}.
@@ -317,6 +343,7 @@ export async function refineSubtitlesWithContext({
   highlightMode = 'story',
   onProgress,
   onFallback,
+  clippingPrompt,
 }: RefineSubtitlesParams): Promise<Record<string, string>> {
   if (!segments || segments.length === 0) {
     return {};
@@ -416,6 +443,7 @@ export async function refineSubtitlesWithContext({
       tone,
       locale,
       isQuickCut,
+      clippingPrompt,
     });
 
     let chunkResult: Record<string, string> | null = null;
@@ -551,4 +579,280 @@ export async function refineSubtitlesWithContext({
   }
 
   return resultMap;
+}
+
+const GENERIC_TITLE_SET = new Set([
+  '',
+  'highlights',
+  'highlight',
+  'vlog highlight',
+  'my video',
+  'my highlight',
+  'untitled',
+  'penguincut',
+  '하이라이트',
+  '나의 하이라이트',
+  '오늘의 하이라이트',
+]);
+
+export function isGenericProjectTitle(title?: string | null): boolean {
+  const normalized = (title ?? '').trim().toLowerCase().replace(/[.!?]+$/g, '');
+  return GENERIC_TITLE_SET.has(normalized);
+}
+
+function cleanFileStem(name: string): string {
+  const stem = name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b(IMG|VID|MOV|MP4|CLIP|DCIM|PXL|DSC|REC|SCREEN|VIDEO)\s*\d*\b/gi, '')
+    .replace(/\b\d{6,}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return stem.length >= 3 ? stem : '';
+}
+
+function buildFallbackUniqueTitle(params: {
+  segments: HighlightSegment[];
+  locale: string;
+  previousTitle?: string;
+}): string {
+  const { segments, locale, previousTitle } = params;
+  const isKo = locale.toLowerCase().startsWith('ko');
+  const prevNorm = (previousTitle ?? '').trim().toLowerCase();
+
+  const locations = Array.from(
+    new Set(segments.map((s) => (s.locationName || '').trim()).filter(Boolean))
+  );
+  const dates = Array.from(
+    new Set(segments.map((s) => (s.subtitleDate || '').trim()).filter(Boolean))
+  );
+  const captions = segments
+    .map((s) => cleanSubtitleRuleBased(s.subtitleTitle || s.reason || '', 'minimal', locale))
+    .map((t) => t.replace(/[!?.]+$/g, '').trim())
+    .filter((t) => t.length >= 3 && !isGenericProjectTitle(t));
+  const stems = Array.from(
+    new Set(segments.map((s) => cleanFileStem(s.sourceVideoName || '')).filter(Boolean))
+  );
+
+  const candidates: string[] = [];
+  const loc = locations[0];
+  const date = dates[0];
+  const firstCap = captions[0];
+  const secondCap = captions[1];
+  const stem = stems[0];
+
+  if (isKo) {
+    if (loc && firstCap) candidates.push(`${loc}에서의 하루 · ${firstCap.slice(0, 14)}`);
+    if (loc) candidates.push(`${loc}의 빛나는 순간들`);
+    if (firstCap && secondCap) candidates.push(`${firstCap.slice(0, 14)}부터 ${secondCap.slice(0, 12)}까지`);
+    if (firstCap) candidates.push(firstCap.slice(0, 26));
+    if (stem) candidates.push(`${stem} 스토리 컷`);
+    if (date) candidates.push(`${date}의 기억 모음`);
+    candidates.push('오늘의 베스트 필름', '놓치고 싶지 않은 하루', '짧지만 선명한 이야기');
+  } else {
+    if (loc && firstCap) candidates.push(`${loc}: ${firstCap.slice(0, 26)}`);
+    if (loc && date) candidates.push(`${loc} Memories · ${date}`);
+    if (loc) candidates.push(`Best of ${loc}`);
+    if (firstCap) candidates.push(firstCap.slice(0, 38));
+    if (secondCap) candidates.push(secondCap.slice(0, 38));
+    if (stem) candidates.push(`${stem} — Reel Cut`);
+    if (date) candidates.push(`Captured on ${date}`);
+    candidates.push(
+      'Frames Worth Keeping',
+      'Golden Hour Cut',
+      'Unfiltered Moments',
+      'Short Film Diary',
+      'The Best Seconds'
+    );
+  }
+
+  const fresh = candidates.find((c) => c.trim().toLowerCase() !== prevNorm && !isGenericProjectTitle(c));
+  return (fresh ?? candidates[0] ?? (isKo ? '오늘의 필름' : 'Frames Worth Keeping')).trim();
+}
+
+export interface GenerateUniqueTitleParams {
+  segments: HighlightSegment[];
+  locale?: string;
+  tone?: SubtitleTone;
+  previousTitle?: string;
+  model?: string;
+  config?: GatewayConfig;
+  signal?: AbortSignal;
+  clippingPrompt?: string;
+}
+
+/**
+ * Generates a unique, clip-grounded project title across all selected highlight segments.
+ * Uses the active AI transport (Local Ollama -> Direct BYOK -> Hosted Gateway) with a smart
+ * deterministic metadata fallback so regeneration always yields a fresh, non-generic title.
+ */
+export async function generateUniqueProjectTitle({
+  segments,
+  locale = 'en',
+  tone = getStoredSubtitleTone(),
+  previousTitle = '',
+  model,
+  config = DEFAULT_CONFIG,
+  signal,
+  clippingPrompt,
+}: GenerateUniqueTitleParams): Promise<{ title: string; usedAi: boolean }> {
+  if (!segments || segments.length === 0) {
+    return { title: buildFallbackUniqueTitle({ segments: [], locale, previousTitle }), usedAi: false };
+  }
+
+  const localConfig = isLocalAiActive() ? getStoredLocalAiConfig() : null;
+  const useLocal = Boolean(localConfig?.model);
+  const storedByok = !localConfig && isByokActive() ? getStoredUserApiKeyConfig() : null;
+  const directConfig = shouldUseDirectTransport(storedByok) ? storedByok : null;
+
+  if ((!useLocal && !directConfig && !isHostedGatewayEnabled()) || (localConfig && !useLocal)) {
+    return {
+      title: buildFallbackUniqueTitle({ segments, locale, previousTitle }),
+      usedAi: false,
+    };
+  }
+
+  const targetLangName = getTargetLanguageName(locale);
+  const clipSummary = segments.slice(0, 14).map((seg, i) => ({
+    cut: i + 1,
+    caption: (seg.subtitleTitle || seg.reason || '').trim(),
+    source: seg.sourceVideoName || '',
+    date: seg.subtitleDate || '',
+    location: seg.locationName || '',
+    durationSec: Number(seg.duration.toFixed(1)),
+  }));
+
+  const systemPrompt =
+    'You are an award-winning YouTube and short-film title director. ' +
+    'Craft ONE memorable, unique, specific video title grounded in the clip summaries. ' +
+    'Never output generic placeholders like "Highlights", "My Video", or "Vlog Highlight".';
+
+  const cleanDirection = clippingPrompt?.trim().slice(0, 300);
+  const userPrompt = `Target Language: ${targetLangName}
+Tone: ${tone}
+${cleanDirection ? `User Edit Focus: "${cleanDirection}"\n` : ''}${previousTitle.trim() ? `Previous Title (DO NOT reuse or closely paraphrase this): "${previousTitle.trim()}"` : ''}
+
+Timeline cuts:
+${JSON.stringify(clipSummary, null, 2)}
+
+Rules:
+1. Write ONE unique, vivid title in ${targetLangName} (3 to 7 words in English; 6 to 22 characters in Korean/Japanese/Chinese).
+2. Capture the overarching mood, action, or place across the clips.
+3. No quotation marks, no hashtags, no emojis, no generic filler ("Highlights", "Best Moments", "Climax").
+4. Output strictly valid JSON with no markdown fences:
+{ "title": "Your Unique Title Here" }`;
+
+  const activeUserKeyConfig = !useLocal && isByokActive() ? getStoredUserApiKeyConfig() : null;
+  const hasUserKey = Boolean(activeUserKeyConfig?.apiKey?.trim());
+  const customHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(useLocal ? { Authorization: 'Bearer ollama' } : gatewayAuthHeaders(config.gatewaySecret)),
+  };
+  if (hasUserKey && activeUserKeyConfig) {
+    customHeaders['X-User-Api-Key'] = activeUserKeyConfig.apiKey.trim();
+    customHeaders['X-User-Provider'] = activeUserKeyConfig.provider;
+    if (activeUserKeyConfig.model?.trim()) customHeaders['X-User-Model'] = activeUserKeyConfig.model.trim();
+    if (activeUserKeyConfig.baseUrl?.trim()) customHeaders['X-User-Base-Url'] = activeUserKeyConfig.baseUrl.trim();
+  }
+
+  const configuredModel = hasUserKey
+    ? activeUserKeyConfig?.model?.trim() || model || 'gpt-4o-mini'
+    : model || FALLBACK_VIDEO_MODELS[0]?.id || 'thinkingmachines/inkling-small:free';
+
+  const candidateModels =
+    useLocal && localConfig
+      ? [localConfig.model]
+      : hasUserKey
+      ? [configuredModel]
+      : [
+          model,
+          'thinkingmachines/inkling-small:free',
+          'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+        ].filter(Boolean) as string[];
+
+  const uniqueModels = Array.from(new Set(candidateModels));
+  const url =
+    useLocal && localConfig
+      ? getLocalChatCompletionsUrl(localConfig)
+      : `${config.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`;
+  const timeoutMs = useLocal ? LOCAL_REFINE_REQUEST_TIMEOUT_MS : REFINE_REQUEST_TIMEOUT_MS;
+
+  for (const candModel of uniqueModels) {
+    if (signal?.aborted) break;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort(signal?.reason);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(
+      () => controller.abort(new DOMException('Title generation timed out', 'TimeoutError')),
+      timeoutMs
+    );
+    try {
+      let rawText: unknown;
+      if (directConfig) {
+        rawText = await requestDirectCompletion({
+          config: directConfig,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.8,
+          signal: controller.signal,
+          timeoutMs,
+        });
+      } else {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: customHeaders,
+          body: JSON.stringify({
+            model: candModel,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+            temperature: 0.8,
+            ...(useLocal
+              ? { response_format: { type: 'json_object' } }
+              : { data_collection: 'deny', zdr: true }),
+          }),
+          signal: controller.signal,
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        rawText = data?.choices?.[0]?.message?.content;
+      }
+
+      if (typeof rawText !== 'string' || !rawText.trim()) continue;
+      const cleaned = rawText
+        .replace(/```json/gi, '')
+        .replace(/```/g, '')
+        .trim();
+
+      let candidate = '';
+      try {
+        const parsed = JSON.parse(cleaned);
+        candidate = String(parsed?.title || parsed?.suggestedTitle || '').trim();
+      } catch {
+        candidate = cleaned.split('\n')[0]?.replace(/^["'“”]+|["'“”]+$/g, '').trim() ?? '';
+      }
+
+      candidate = candidate.replace(/^["'“”#*\s]+|["'“”\s]+$/g, '').slice(0, 60).trim();
+      if (
+        candidate.length >= 2 &&
+        !isGenericProjectTitle(candidate) &&
+        candidate.toLowerCase() !== previousTitle.trim().toLowerCase()
+      ) {
+        return { title: candidate, usedAi: true };
+      }
+    } catch {
+      // Try next candidate model
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  return {
+    title: buildFallbackUniqueTitle({ segments, locale, previousTitle }),
+    usedAi: false,
+  };
 }

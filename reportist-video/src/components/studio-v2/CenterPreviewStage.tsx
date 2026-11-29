@@ -59,6 +59,10 @@ interface CenterPreviewStageProps {
   onOpenLocation: (segmentId: string) => void;
   onUpdateSegment: (id: string, patch: Partial<HighlightSegment>) => void;
   onUpdateOverlay: (patch: Partial<VideoOverlayOptions>) => void;
+  isGeneratingTitle?: boolean;
+  isGeneratingCaptions?: boolean;
+  onRegenerateTitle?: () => void;
+  onRegenerateCaptions?: () => void;
 }
 
 const CenterPreviewStageImpl = ({
@@ -82,6 +86,10 @@ const CenterPreviewStageImpl = ({
   onOpenLocation,
   onUpdateSegment,
   onUpdateOverlay,
+  isGeneratingTitle = false,
+  isGeneratingCaptions = false,
+  onRegenerateTitle,
+  onRegenerateCaptions,
 }: CenterPreviewStageProps) => {
   const { dict, ui, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -602,7 +610,16 @@ const CenterPreviewStageImpl = ({
         )}
       </div>
 
-      <PreviewDisplayToggles overlayOptions={overlayOptions} onUpdateOverlay={onUpdateOverlay} />
+      <PreviewDisplayToggles
+        overlayOptions={overlayOptions}
+        onUpdateOverlay={onUpdateOverlay}
+        hasSegments={model.items.some((i) => i.kind === 'segment')}
+        isBusy={isProcessing || isExporting}
+        isGeneratingTitle={isGeneratingTitle}
+        isGeneratingCaptions={isGeneratingCaptions}
+        onRegenerateTitle={onRegenerateTitle}
+        onRegenerateCaptions={onRegenerateCaptions}
+      />
 
       <div className="sv2-transport">
         <button

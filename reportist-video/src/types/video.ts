@@ -78,6 +78,8 @@ export interface VideoItem {
   analysisMode?: HighlightMode;
   /** 이 영상의 segments를 만들 때 쓴 영상별 목표 예산(초). 'auto'(베이스라인)면 undefined (제안 0006) */
   analysisTargetSec?: number;
+  /** 이 영상의 segments를 만들 때 적용한 클리핑 프롬프트 시그니처 (변경 시 재분석 판단용) */
+  analysisPromptSignature?: string;
   error?: string;
   metadataDate?: string; // e.g. "2026.11.03"
   recordedTimestamp?: number; // e.g. 1793710800000 (ms)
@@ -146,9 +148,44 @@ export interface ProcessingProgress {
   videoTasks?: VideoTaskProgress[];
   /** 실시간 추론 2줄 박스가 고정해서 보여줄 영상 ID */
   focusedVideoId?: string;
+  /** AI 분석 시작 시각 (ms, 남은 시간 추정에 사용) */
+  startedAtMs?: number;
+  /** AI 분석 완료까지 예상 남은 시간 (초) */
+  estimatedRemainingSec?: number;
 }
 
 export type ExportResolution = '720p' | '1080p';
+
+export type SeedStrategyKey = 'balanced' | 'high-energy' | 'alternate-takes' | 'hook-first';
+
+export interface MusicBeatSummary {
+  durationSec: number;
+  estimatedBpm: number;
+  beatTimesSec: number[];
+  energyPeaksSec: number[];
+  trackName?: string;
+}
+
+export interface HighlightSeedVariation {
+  id: string;
+  slotIndex: number;
+  strategyKey: SeedStrategyKey;
+  label: string;
+  rationale: string;
+  segments: HighlightSegment[];
+  unusedSegments: HighlightSegment[];
+  beatSyncCount?: number;
+  isUserEdited?: boolean;
+}
+
+export interface ClippingGuidanceOptions {
+  /** 사용자가 토글을 켜고 입력한 선택적 클리핑 가이드 프롬프트 */
+  clippingPrompt?: string;
+  /** 음악 비트·에너지 피크 기반 컷 정렬 활성화 여부 (기본 false) */
+  musicAssistEnabled?: boolean;
+  /** 음악 보조 클리핑에 사용할 오디오 파일 */
+  musicAssistFile?: File | null;
+}
 
 export interface FinalVideoResult {
   blob: Blob;
@@ -164,6 +201,14 @@ export interface FinalVideoResult {
   segments: HighlightSegment[];
   /** 제안 0010: 영상 전체 선택에서 쓰지 않은 후보 컷 (타임라인에서 한 번에 다시 넣을 수 있다) */
   unusedSegments?: HighlightSegment[];
+  /** 최대 4개의 합리적 대안 편집 시드 풀 */
+  seedPool?: HighlightSeedVariation[];
+  /** 현재 타임라인에 활성화된 시드 슬롯 인덱스 (0~3) */
+  activeSeedIndex?: number;
+  /** 음악 보조 클리핑 시 분석된 비트·피크 요약 */
+  musicBeatSummary?: MusicBeatSummary;
+  /** 이번 분석에 적용된 사용자 클리핑 프롬프트 */
+  appliedPrompt?: string;
   originalTotalDuration: number;
   fileSize: number;
   thumbnailUrl?: string; // 16:9 규격 완성 썸네일 이미지 URL

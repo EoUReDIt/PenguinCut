@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { MapPin, RotateCcw, RotateCw, Scissors, Trash2 } from 'lucide-react';
+import { Loader2, MapPin, RotateCcw, RotateCw, Scissors, Sparkles, Trash2 } from 'lucide-react';
 import type { HighlightSegment } from '../../types/video.ts';
 import { useI18n } from '../../i18n/index.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { formatShootDate } from './types.ts';
 
 // components/studio-v2/CutInspectorPanel.tsx
-// 타임라인 컷을 클릭했을 때 오른쪽 인스펙터에 표시되는 회전·삭제 패널.
+// 타임라인 컷을 클릭했을 때 오른쪽 인스펙터에 표시되는 회전·삭제·AI 자막 패널.
 
 interface CutInspectorPanelProps {
   segment: HighlightSegment | null;
@@ -15,6 +15,8 @@ interface CutInspectorPanelProps {
   onDelete: (segmentId: string) => void;
   onTrim: (segment: HighlightSegment) => void;
   onOpenLocation: (segmentId: string) => void;
+  onRegenerateCaption?: (segmentId: string) => void;
+  isGeneratingCaption?: boolean;
 }
 
 export const CutInspectorPanel = ({
@@ -24,6 +26,8 @@ export const CutInspectorPanel = ({
   onDelete,
   onTrim,
   onOpenLocation,
+  onRegenerateCaption,
+  isGeneratingCaption = false,
 }: CutInspectorPanelProps) => {
   const { ui, t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -131,6 +135,21 @@ export const CutInspectorPanel = ({
           >
             <MapPin size={15} /> {ui('촬영 위치 수정')}
           </button>
+          {onRegenerateCaption && (
+            <button
+              type="button"
+              className="sv2-cut-action-btn sv2-cut-action-btn--ai"
+              disabled={isGeneratingCaption}
+              onClick={() => onRegenerateCaption(segment.id)}
+            >
+              {isGeneratingCaption ? (
+                <Loader2 size={15} className="sv2-spin" />
+              ) : (
+                <Sparkles size={15} />
+              )}{' '}
+              {isGeneratingCaption ? ui('자막 생성 중…') : ui('AI 자막 새로 만들기')}
+            </button>
+          )}
         </div>
         {!confirmDelete ? (
           <button

@@ -1,8 +1,15 @@
-import { Plus, Scissors, Sparkles, UploadCloud, X } from 'lucide-react';
-import type { VideoItem, VideoTaskProgress } from '../../types/video.ts';
+import { useRef } from 'react';
+import { MessageSquareText, Music2, Plus, Scissors, Sparkles, Upload, UploadCloud, X } from 'lucide-react';
+import type {
+  MusicBeatSummary,
+  ProcessingProgress,
+  VideoItem,
+  VideoTaskProgress,
+} from '../../types/video.ts';
 import type { VideoSortMode } from './types.ts';
 import type { VideoShareItem } from '../../types/share.ts';
 import { useI18n } from '../../i18n/index.tsx';
+import { formatAnalysisEta } from '../../services/analysisEta.ts';
 import { ShimmeringText } from '../common/ShimmeringText.tsx';
 import { SharedVideosPanel } from '../community/SharedVideosPanel.tsx';
 import { PageTransition } from './PageTransition.tsx';
@@ -27,6 +34,8 @@ interface UploadQueueDockProps {
   collapsed: boolean;
   landedVideos?: Set<string>;
   videoTasks?: VideoTaskProgress[];
+  /** 전체 AI 분석 진행률 및 예상 남은 시간 */
+  analysisProgress?: ProcessingProgress | null;
   /** 원본 삭제 연출 중인 영상 id. 카드의 삭제 버튼을 잠근다. */
   removingVideoIds?: Set<string>;
   /** 현재 좌측 독 탭. CenterStudioView가 자동 접힘 규칙과 함께 관리한다. */
@@ -48,6 +57,24 @@ interface UploadQueueDockProps {
   isLoadingSample?: boolean;
   /** 가이드 진행 중일 때만 샘플 버튼을 노출한다. */
   isOnboardingActive?: boolean;
+  /** 클리핑 가이드 프롬프트 토글 (기본 false) */
+  promptEnabled: boolean;
+  onTogglePromptEnabled: (enabled: boolean) => void;
+  clippingPrompt: string;
+  onChangeClippingPrompt: (value: string) => void;
+  /** 음악 비트·에너지 피크 보조 클리핑 토글 (기본 false) */
+  musicAssistEnabled: boolean;
+  onToggleMusicAssistEnabled: (enabled: boolean) => void;
+  musicAssistFile: File | null;
+  onPickMusicAssistFile: (file: File) => void;
+  onClearMusicAssistFile: () => void;
+  /** 현재 스튜디오 BGM으로 이미 올라온 오디오 파일이 있을 때 원클릭 연결용 */
+  studioBgmFile?: File | null;
+  musicBeatSummary?: MusicBeatSummary | null;
+  isDecodingMusic?: boolean;
+  musicDecodeError?: boolean;
+  /** 프롬프트나 음악 보조 설정이 마지막 분석 이후 변경되어 재분석이 가능할 때 true */
+  hasGuidanceChanges?: boolean;
 }
 
 type UiFn = (source: string, params?: Record<string, string | number>) => string;
@@ -108,6 +135,7 @@ export const UploadQueueDock = ({
   collapsed,
   landedVideos,
   videoTasks,
+  analysisProgress,
   removingVideoIds,
   activeTab,
   onTabChange,
@@ -123,8 +151,23 @@ export const UploadQueueDock = ({
   onLoadSampleVideos,
   isLoadingSample,
   isOnboardingActive,
+  promptEnabled,
+  onTogglePromptEnabled,
+  clippingPrompt,
+  onChangeClippingPrompt,
+  musicAssistEnabled,
+  onToggleMusicAssistEnabled,
+  musicAssistFile,
+  onPickMusicAssistFile,
+  onClearMusicAssistFile,
+  studioBgmFile,
+  musicBeatSummary,
+  isDecodingMusic,
+  musicDecodeError,
+  hasGuidanceChanges,
 }: UploadQueueDockProps) => {
   const { ui } = useI18n();
+  const musicInputRef = useRef<HTMLInputElement>(null);
 
   // 분석 중에 새 영상을 넣으면 분석 시작 시점의 스냅샷이 다시 덮어써서 방금 넣은 영상이 사라진다.
   // 자막 다듬기(분석)가 끝날 때까지 추가 경로를 전부 잠근다.
@@ -140,6 +183,8 @@ export const UploadQueueDock = ({
   };
 
   const hasPending = videos.some((v) => (v.segments?.length ?? 0) === 0);
+  const canRunAnalysis = videos.length > 0 && !isPreparingVideos && (hasPending || Boolean(hasGuidanceChanges));
+  const isRerunMode = !hasPending && Boolean(hasGuidanceChanges);
   const taskByVideoId = buildTaskMap(videoTasks);
   const doneCount = videoTasks
     ? videoTasks.filter((t) => t.stage === 'done' || t.stage === 'reused').length
@@ -348,6 +393,135 @@ export const UploadQueueDock = ({
               </div>
 
               <div className="sv2-dock-footer">
+                {!isProcessing && (
+                  <div className="sv2-dock-guidance">
+                    <div className="sv2-guidance-group">
+                      <div className="sv2-guidance-row">
+                        <span className="sv2-guidance-title">
+                          <MessageSquareText size={13} aria-hidden="true" />
+                          <span>{ui('클리핑 프롬프트')}</span>
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={promptEnabled}
+                          aria-label={ui('클리핑 프롬프트 사용')}
+                          className="sv2-switch sv2-switch-sm"
+                          data-on={promptEnabled}
+                          onClick={() => onTogglePromptEnabled(!promptEnabled)}
+                        />
+                      </div>
+                      {promptEnabled && (
+                        <div className="sv2-guidance-body">
+                          <textarea
+                            className="sv2-guidance-textarea"
+                            rows={3}
+                            maxLength={300}
+                            value={clippingPrompt}
+                            onChange={(e) => onChangeClippingPrompt(e.target.value)}
+                            placeholder={ui(
+                              '웃는 표정, 풍경 팬샷, 빠른 액션 위주로 골라줘요. 흔들리는 이동 구간은 빼 주세요'
+                            )}
+                            aria-label={ui('클리핑 가이드 상세 입력')}
+                          />
+                          <div className="sv2-guidance-subrow">
+                            <span className="sv2-guidance-hint">
+                              {ui('장면 선정과 자막 톤에 반영돼요')}
+                            </span>
+                            <span className="sv2-guidance-count">
+                              {clippingPrompt.length}/300
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="sv2-guidance-group">
+                      <div className="sv2-guidance-row">
+                        <span className="sv2-guidance-title">
+                          <Music2 size={13} aria-hidden="true" />
+                          <span>{ui('음악 비트 맞춤')}</span>
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={musicAssistEnabled}
+                          aria-label={ui('음악 비트 맞춤 클리핑 사용')}
+                          className="sv2-switch sv2-switch-sm"
+                          data-on={musicAssistEnabled}
+                          onClick={() => onToggleMusicAssistEnabled(!musicAssistEnabled)}
+                        />
+                      </div>
+                      {musicAssistEnabled && (
+                        <div className="sv2-guidance-body">
+                          <input
+                            ref={musicInputRef}
+                            type="file"
+                            accept="audio/*"
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) onPickMusicAssistFile(file);
+                              e.target.value = '';
+                            }}
+                          />
+                          {musicAssistFile ? (
+                            <div className="sv2-music-assist-file">
+                              <div className="sv2-music-assist-info">
+                                <span className="sv2-music-assist-name" title={musicAssistFile.name}>
+                                  {musicAssistFile.name}
+                                </span>
+                                <span
+                                  className="sv2-music-assist-status"
+                                  data-error={musicDecodeError ? 'true' : undefined}
+                                >
+                                  {isDecodingMusic
+                                    ? ui('비트와 피크를 분석하고 있어요…')
+                                    : musicDecodeError
+                                    ? ui('오디오를 읽지 못해 기본 리듬으로 진행해요')
+                                    : musicBeatSummary && musicBeatSummary.beatTimesSec.length > 0
+                                    ? ui('{bpm} BPM · 피크 {peaks}개', {
+                                        bpm: musicBeatSummary.estimatedBpm || '-',
+                                        peaks: musicBeatSummary.energyPeaksSec.length,
+                                      })
+                                    : ui('비트·에너지 피크에 맞춰 컷을 정렬해요')}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="sv2-music-assist-remove"
+                                onClick={onClearMusicAssistFile}
+                                aria-label={ui('음악 파일 제거')}
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="sv2-music-assist-empty">
+                              <button
+                                type="button"
+                                className="sv2-music-assist-pick"
+                                onClick={() => musicInputRef.current?.click()}
+                              >
+                                <Upload size={13} aria-hidden="true" />
+                                <span>{ui('음악 파일 선택 (MP3, WAV, M4A)')}</span>
+                              </button>
+                              {studioBgmFile && (
+                                <button
+                                  type="button"
+                                  className="sv2-music-assist-reuse"
+                                  onClick={() => onPickMusicAssistFile(studioBgmFile)}
+                                >
+                                  {ui('현재 BGM 사용')}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {!isProcessing && isOnboardingActive && onLoadSampleVideos && (
                   <button
                     type="button"
@@ -361,19 +535,54 @@ export const UploadQueueDock = ({
                   </button>
                 )}
                 {isProcessing ? (
-                  <button type="button" className="sv2-btn" onClick={onCancel}>
-                    {ui('분석 중지')}
-                  </button>
+                  <>
+                    {(() => {
+                      const pct = Math.max(
+                        0,
+                        Math.min(100, Math.round(analysisProgress?.progressPercent ?? 0))
+                      );
+                      const etaLabel = formatAnalysisEta(
+                        analysisProgress?.estimatedRemainingSec,
+                        pct,
+                        ui
+                      );
+                      return (
+                        <div className="sv2-dock-progress" aria-live="polite">
+                          <div className="sv2-dock-progress-row">
+                            <span className="sv2-dock-progress-pct">{pct}%</span>
+                            <span className="sv2-dock-progress-eta">{etaLabel}</span>
+                          </div>
+                          <div
+                            className="sv2-progress-bar sv2-dock-progress-bar"
+                            role="progressbar"
+                            aria-label={ui('AI 분석 진행률')}
+                            aria-valuenow={pct}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuetext={`${pct}% · ${etaLabel}`}
+                          >
+                            <div
+                              className="sv2-progress-fill"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <button type="button" className="sv2-btn" onClick={onCancel}>
+                      {ui('분석 중지')}
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
                     className="sv2-btn sv2-btn-primary"
                     onClick={onStartAnalysis}
-                    disabled={videos.length === 0 || !hasPending || isPreparingVideos}
+                    disabled={!canRunAnalysis}
                     data-tour="onboarding-analyze"
                     data-tour-ready={videos.length > 0 && !isPreparingVideos ? 'true' : 'false'}
                   >
-                    <Scissors size={16} /> {ui('AI 컷 분석')}
+                    <Scissors size={16} /> {isRerunMode ? ui('AI 컷 다시 분석') : ui('AI 컷 분석')}
                   </button>
                 )}
               </div>

@@ -12,10 +12,7 @@ import {
 } from './frameSpec.ts';
 import {
   formatDateByPattern,
-  formatDateWithAge,
-  getStoredBirthDate,
   getStoredDateFormat,
-  getStoredShowAge,
   parseDateTimeFromString,
 } from './videoMetadata.ts';
 
@@ -53,8 +50,7 @@ function formatMetaDate(raw?: string, timestamp?: number): string {
   }
   if (!date) return value;
 
-  const base = formatDateByPattern(date, getStoredDateFormat());
-  return formatDateWithAge(base, date, getStoredShowAge(), getStoredBirthDate());
+  return formatDateByPattern(date, getStoredDateFormat());
 }
 
 /** 캔버스가 그리는 날짜·위치 텍스트 한 줄의 좌표·폰트·측정 정보. */

@@ -1369,13 +1369,12 @@ export function formatVideoDate(
   file: File,
   pattern: DateFormatOption = getStoredDateFormat(),
   recordedDate?: Date,
-  showAge: boolean = getStoredShowAge(),
-  birthDate: string = getStoredBirthDate(),
+  _showAge?: boolean,
+  _birthDate?: string,
   locale: Locale = getRuntimeLocale()
 ): { dateStr: string; fullDateStr: string; recordedTimestamp: number } {
   const d = recordedDate || (file.lastModified ? new Date(file.lastModified) : new Date());
-  const baseDateStr = formatDateByPattern(d, pattern, locale);
-  const dateStr = formatDateWithAge(baseDateStr, d, showAge, birthDate, locale);
+  const dateStr = formatDateByPattern(d, pattern, locale);
   const fullDateStr = formatDateByPattern(d, 'YYYY년 M월 D일', locale);
 
   return {

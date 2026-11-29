@@ -65,6 +65,118 @@ export interface AnimalPersonaInfo {
   style: string;
 }
 
+export const ANIMAL_LABELS_EN: Record<AnimalSpecies, string> = {
+  penguin: 'Penguin',
+  cat: 'Cat',
+  dog: 'Dog',
+  rabbit: 'Rabbit',
+  bear: 'Bear',
+  fox: 'Fox',
+  panda: 'Panda',
+  koala: 'Koala',
+  squirrel: 'Squirrel',
+  raccoon: 'Raccoon',
+  'polar-bear': 'Polar Bear',
+  owl: 'Owl',
+  deer: 'Deer',
+  elephant: 'Elephant',
+  hedgehog: 'Hedgehog',
+  frog: 'Frog',
+};
+
+export function getAnimalLabel(species: AnimalSpecies, locale?: string): string {
+  const isKo = locale?.toLowerCase().startsWith('ko');
+  return isKo ? ANIMAL_LABELS[species] : ANIMAL_LABELS_EN[species];
+}
+
+export const ANIMAL_PERSONAS_EN: Record<AnimalSpecies, AnimalPersonaInfo> = {
+  penguin: {
+    mbti: ANIMAL_MBTI.penguin,
+    keyword: 'Warm Host',
+    style: 'Kicks off topics warmly and brings everyone into the chat',
+  },
+  cat: {
+    mbti: ANIMAL_MBTI.cat,
+    keyword: 'Cool Analyst',
+    style: 'Drops sharp facts and curious questions with calm poise',
+  },
+  dog: {
+    mbti: ANIMAL_MBTI.dog,
+    keyword: 'Happy Cheerleader',
+    style: 'Gets excited about every idea and rallies the whole crew',
+  },
+  rabbit: {
+    mbti: ANIMAL_MBTI.rabbit,
+    keyword: 'Trend Spotter',
+    style: 'Always first to catch what is buzzing and keeps energy bouncy',
+  },
+  bear: {
+    mbti: ANIMAL_MBTI.bear,
+    keyword: 'Cozy Guardian',
+    style: 'Cares about comfort, snacks, and steady, grounded takes',
+  },
+  fox: {
+    mbti: ANIMAL_MBTI.fox,
+    keyword: 'Witty Challenger',
+    style: 'Sparks banter with playful counterpoints and clever twists',
+  },
+  panda: {
+    mbti: ANIMAL_MBTI.panda,
+    keyword: 'Gentle Dreamer',
+    style: 'Lounges peacefully and adds warm, imaginative reflections',
+  },
+  koala: {
+    mbti: ANIMAL_MBTI.koala,
+    keyword: 'Minimalist Realist',
+    style: 'Saves energy with short, dry, straight-to-the-point remarks',
+  },
+  squirrel: {
+    mbti: ANIMAL_MBTI.squirrel,
+    keyword: 'Detail Planner',
+    style: 'Focuses on checklists, practicality, and getting things done',
+  },
+  raccoon: {
+    mbti: ANIMAL_MBTI.raccoon,
+    keyword: 'Hands-On Tinkerer',
+    style: 'Prefers jumping right in and testing ideas over overthinking',
+  },
+  'polar-bear': {
+    mbti: ANIMAL_MBTI['polar-bear'],
+    keyword: 'Calm Philosopher',
+    style: 'Offers deep, thoughtful perspective like a quiet elder',
+  },
+  owl: {
+    mbti: ANIMAL_MBTI.owl,
+    keyword: 'Night Strategist',
+    style: 'Reads the bigger pattern and summarizes the key takeaways',
+  },
+  deer: {
+    mbti: ANIMAL_MBTI.deer,
+    keyword: 'Quiet Observer',
+    style: 'Notices subtle details and gently shifts the mood',
+  },
+  elephant: {
+    mbti: ANIMAL_MBTI.elephant,
+    keyword: 'Kind Historian',
+    style: 'Connects past memories and wraps conversations with warmth',
+  },
+  hedgehog: {
+    mbti: ANIMAL_MBTI.hedgehog,
+    keyword: 'Careful Skeptic',
+    style: 'Double-checks every angle before giving a measured opinion',
+  },
+  frog: {
+    mbti: ANIMAL_MBTI.frog,
+    keyword: 'Playful Wildcard',
+    style: 'Keeps the group laughing with unexpected jokes and energy',
+  },
+};
+
+export function getAnimalPersona(species: AnimalSpecies, locale?: string): AnimalPersonaInfo {
+  const isKo = locale?.toLowerCase().startsWith('ko');
+  return isKo ? ANIMAL_PERSONAS[species] : ANIMAL_PERSONAS_EN[species];
+}
+
 export const ANIMAL_PERSONAS: Record<AnimalSpecies, AnimalPersonaInfo> = {
   penguin: {
     mbti: ANIMAL_MBTI.penguin,

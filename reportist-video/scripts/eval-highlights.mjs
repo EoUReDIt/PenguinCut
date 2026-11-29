@@ -124,6 +124,16 @@ try {
   for (const r of pagesFailed) console.log(`    ✗ ${r.name}${r.got !== undefined ? `: got ${JSON.stringify(r.got)}` : ''}`);
   if (pagesFailed.length > 0) exitCode = 1;
 
+  // 음악 비트·피크 맞춤 및 4-시드 대안 편집 풀 자체 검사
+  const { runSeedAndMusicChecks } = await server.ssrLoadModule('/src/eval/seedAndMusicEval.ts');
+  const seedMusic = runSeedAndMusicChecks();
+  const seedMusicFailed = seedMusic.filter((r) => !r.ok);
+  console.log(`music-beat & 4-seed pool: ${seedMusic.length - seedMusicFailed.length}/${seedMusic.length} checks ✓`);
+  for (const r of seedMusicFailed) {
+    console.log(`    ✗ ${r.name}: got ${JSON.stringify(r.got)}${r.expect !== undefined ? ` expected ${JSON.stringify(r.expect)}` : ''}`);
+  }
+  if (seedMusicFailed.length > 0) exitCode = 1;
+
   if (summary.violations > 0) {
     console.error('\n불변 조건 위반이 있습니다.');
     exitCode = 1;

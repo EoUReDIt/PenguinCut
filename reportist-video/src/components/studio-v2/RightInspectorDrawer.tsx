@@ -33,6 +33,11 @@ interface RightInspectorDrawerProps {
   onPreviewRequest: (request: PreviewRequest) => void;
   /** 음악 패널 상태·액션 (타임라인 음악 트랙과 동일한 값을 공유). */
   music: MusicInspectorProps;
+  onRegenerateTitle?: () => void;
+  isGeneratingTitle?: boolean;
+  canRegenerateTitle?: boolean;
+  onRegenerateCaption?: (segmentId: string) => void;
+  isGeneratingCaption?: boolean;
   onClose: () => void;
 }
 
@@ -50,6 +55,11 @@ export const RightInspectorDrawer = ({
   onOverlayChange,
   onPreviewRequest,
   music,
+  onRegenerateTitle,
+  isGeneratingTitle,
+  canRegenerateTitle,
+  onRegenerateCaption,
+  isGeneratingCaption,
   onClose,
 }: RightInspectorDrawerProps) => {
   const { ui, t } = useI18n();
@@ -87,6 +97,8 @@ export const RightInspectorDrawer = ({
             onDelete={onDeleteSegment}
             onTrim={onTrimSegment}
             onOpenLocation={onOpenLocation}
+            onRegenerateCaption={onRegenerateCaption}
+            isGeneratingCaption={isGeneratingCaption}
           />
         )}
         {target?.type === 'location' && (
@@ -105,6 +117,9 @@ export const RightInspectorDrawer = ({
             orientation={orientation}
             onChange={onOverlayChange}
             onPreviewRequest={onPreviewRequest}
+            onRegenerateTitle={onRegenerateTitle}
+            isGeneratingTitle={isGeneratingTitle}
+            canRegenerateTitle={canRegenerateTitle}
           />
         )}
         {target?.type === 'music' && <MusicInspectorPanel {...music} />}

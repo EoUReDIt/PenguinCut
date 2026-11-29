@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Film, ImagePlus, Repeat2, RotateCcw, Type } from 'lucide-react';
+import { Film, ImagePlus, Loader2, Repeat2, RotateCcw, Sparkles, Type } from 'lucide-react';
 import {
   INTRO_DURATIONS,
   INTRO_TEMPLATE_OPTIONS,
@@ -97,6 +97,9 @@ interface IntroOutroInspectorPanelProps {
   orientation: VideoOrientation;
   onChange: (patch: Partial<VideoOverlayOptions>) => void;
   onPreviewRequest: (request: PreviewRequest) => void;
+  onRegenerateTitle?: () => void;
+  isGeneratingTitle?: boolean;
+  canRegenerateTitle?: boolean;
 }
 
 export const IntroOutroInspectorPanel = ({
@@ -105,6 +108,9 @@ export const IntroOutroInspectorPanel = ({
   orientation,
   onChange,
   onPreviewRequest,
+  onRegenerateTitle,
+  isGeneratingTitle = false,
+  canRegenerateTitle = false,
 }: IntroOutroInspectorPanelProps) => {
   const { dict, ui } = useI18n();
   const outroText = getLocalizedOutroText(dict);
@@ -299,9 +305,31 @@ export const IntroOutroInspectorPanel = ({
       </div>
 
       <div className="sv2-inspector-section">
-        <div className="sv2-field-label">
-          <Type size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
-          {isIntro ? ui('인트로 문구') : ui('아웃트로 문구')}
+        <div className="sv2-template-head">
+          <div className="sv2-field-label">
+            <Type size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
+            {isIntro ? ui('인트로 문구') : ui('아웃트로 문구')}
+          </div>
+          {isIntro && onRegenerateTitle && (
+            <Tooltip content={ui('영상 장면에 맞는 고유한 제목을 AI로 새로 만들어요.')}>
+              <button
+                type="button"
+                className="sv2-btn sv2-btn-sm sv2-ai-inline-btn"
+                disabled={!canRegenerateTitle || isGeneratingTitle}
+                onClick={() => {
+                  onRegenerateTitle();
+                  holdRepresentative();
+                }}
+              >
+                {isGeneratingTitle ? (
+                  <Loader2 size={12} className="sv2-spin" />
+                ) : (
+                  <Sparkles size={12} />
+                )}{' '}
+                {isGeneratingTitle ? ui('생성 중…') : ui('AI 제목 생성')}
+              </button>
+            </Tooltip>
+          )}
         </div>
         {isIntro ? (
           <input

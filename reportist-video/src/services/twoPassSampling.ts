@@ -187,8 +187,9 @@ export function dedupeFrames(frames: ExtractedFrame[], minGapSec = 0.25): Extrac
 const scanCache = new Map<string, ScanRegion[]>();
 const SCAN_CACHE_LIMIT = 50;
 
-export function scanCacheKey(parts: { fileKey: string; model: string; k: number }): string {
-  return `${parts.fileKey}|${parts.model}|k${parts.k}`;
+export function scanCacheKey(parts: { fileKey: string; model: string; k: number; userPrompt?: string }): string {
+  const promptPart = parts.userPrompt?.trim() ? `|p:${parts.userPrompt.trim().slice(0, 120)}` : '';
+  return `${parts.fileKey}|${parts.model}|k${parts.k}${promptPart}`;
 }
 
 export function getCachedScan(key: string): ScanRegion[] | undefined {
@@ -209,15 +210,25 @@ export function clearScanCache(): void {
 }
 
 /** 1차(훑어보기) 프롬프트: 가벼운 지시 + 기존 응답 형식(segments)을 재사용해 전송 계층 검증을 그대로 통과시킨다 */
-export function buildScanPrompt(params: { frameCount: number; videoName: string; duration: number; k: number }): string {
-  const { frameCount, videoName, duration, k } = params;
+export function buildScanPrompt(params: {
+  frameCount: number;
+  videoName: string;
+  duration: number;
+  k: number;
+  userPrompt?: string;
+}): string {
+  const { frameCount, videoName, duration, k, userPrompt } = params;
+  const cleanPrompt = userPrompt?.trim().slice(0, 300);
+  const directionNote = cleanPrompt
+    ? `\n\nUSER CLIPPING DIRECTION (HIGH PRIORITY):\n${cleanPrompt}\nPrioritize regions matching this direction and avoid regions the user wants excluded.`
+    : '';
   return `You are scanning a long video to find where the best moments are.
 We have extracted ${frameCount} low-resolution keyframes spread evenly across the video "${videoName}" (Total Duration: ${duration} seconds).
 Each keyframe is labeled with its exact timestamp in seconds.
 
 YOUR OBJECTIVE:
 Pick the ${k} most promising REGIONS of the timeline for a highlight edit: expressive faces, action, reactions, scenery changes, or story moments.
-Skip idle, dark, blurry, or repetitive stretches.
+Skip idle, dark, blurry, or repetitive stretches.${directionNote}
 
 RULES:
 1. Return ${k} regions (fewer only if the video truly has fewer interesting parts). NEVER return an empty 'segments' array.

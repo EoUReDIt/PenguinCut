@@ -77,11 +77,18 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      port: 5175,
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true,
       proxy: {
         '/v1': gatewayProxy(gatewaySecret),
         '/health': gatewayProxy(''),
       },
+    },
+    preview: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true,
     },
   };
 });

@@ -1,11 +1,15 @@
 import {
-  ANIMAL_LABELS,
   ANIMAL_MBTI,
-  ANIMAL_PERSONAS,
+  getAnimalLabel,
+  getAnimalPersona,
   type AnimalSpecies,
 } from '../components/studio-v2/penguin-stage/species.ts';
 import { DEFAULT_CONFIG, gatewayAuthHeaders } from './gatewayClient.ts';
 import { assertHostedGatewayEnabled } from './endpointConfig.ts';
+
+function isKoreanLocale(locale?: string): boolean {
+  return Boolean(locale && locale.toLowerCase().startsWith('ko'));
+}
 
 /** 말풍선에 들어갈 내용. 전체 텍스트이며 화면에서는 잘려 보일 수 있다. */
 export interface AnimalSpeech {
@@ -145,9 +149,132 @@ const FALLBACK_LINES: Record<AnimalSpecies, readonly string[]> = {
   ],
 };
 
-export function getFallbackLine(species: AnimalSpecies, seed: number): string {
-  const lines = FALLBACK_LINES[species];
-  return lines[Math.abs(Math.floor(seed)) % lines.length] ?? lines[0] ?? '그렇구나!';
+const FALLBACK_TOPICS_EN: readonly DiscussionTopicInfo[] = [
+  {
+    topic: 'What makes a 30-second highlight reel truly unforgettable?',
+    context: 'Pacing, story arc, and picking the right opening hook',
+  },
+  {
+    topic: 'Should background music lead the cut or follow the scene?',
+    context: 'Debating rhythm-first edits versus natural moment pacing',
+  },
+  {
+    topic: 'Which opening shot grabs attention fastest on YouTube Shorts?',
+    context: 'Comparing motion hooks, reaction shots, and scenic openers',
+  },
+  {
+    topic: 'Are crisp captions better short and punchy or warm and storytelling?',
+    context: 'Finding the sweet spot between vlog style and quick cuts',
+  },
+  {
+    topic: 'What is the best cut length for action clips vs. chill travel footage?',
+    context: 'Balancing 1-second energy with breathing room for scenery',
+  },
+  {
+    topic: 'If we filmed a snowfield documentary today, what would be the climax?',
+    context: 'Snowfield crew brainstorming their dream highlight reel',
+  },
+  {
+    topic: 'Does a great title matter more than the first three seconds?',
+    context: 'Debating curiosity-driven titles versus instant visual payoff',
+  },
+  {
+    topic: 'Landscape 16:9 cinema or vertical 9:16 mobile — which tells a better story?',
+    context: 'Comparing widescreen immersion with pocket-sized immediacy',
+  },
+];
+
+const FALLBACK_LINES_EN: Record<AnimalSpecies, readonly string[]> = {
+  penguin: [
+    'Good question! Let us hear everyone out and shape the best take together.',
+    'That is a fun angle—what would the opposite side say about it?',
+    'Love where this is going. Let us narrow down what really matters.',
+  ],
+  cat: [
+    'Wait, what is the actual evidence for that? I want the real facts first.',
+    'Hold on, that sounds a bit different from what we just agreed on.',
+    'Okay, now I am curious. Let us dig one layer deeper.',
+  ],
+  dog: [
+    'Ooh, that sounds awesome! Count me in, let us try it right now!',
+    'Yes! Every frame gets better when the energy stays high!',
+    'You all have the best ideas—what are we cutting together next?',
+  ],
+  rabbit: [
+    'I spotted this trend earlier today—people cannot stop replaying it!',
+    'Ooh, what if we flip the pace right before the big payoff?',
+    'Trends move fast, so why do the simplest moments always last longest?',
+  ],
+  bear: [
+    'Hmm, no rush here. A steady, cozy pace always feels best to watch.',
+    'Comfort matters—if a cut feels rushed, viewers miss the warmth.',
+    'I like hearing everyone talk this through calmly. Keep going.',
+  ],
+  fox: [
+    'Really? I am taking the other side—breaking the rules makes it pop!',
+    'Too safe! Give it a bold twist right when nobody expects it.',
+    'Watch this: one unexpected cut beats ten predictable ones.',
+  ],
+  panda: [
+    'Just lounging here thinking… a quiet pause makes the bright moments shine.',
+    'Hearing that makes me want to film a lazy afternoon montage.',
+    'Keep it relaxed—what ending note leaves people smiling?',
+  ],
+  koala: [
+    'Keep it short. Trim the fluff and keep the one shot that counts.',
+    'Saving energy here—two crisp words beat a whole paragraph.',
+    'Less is more. Cut early, leave on a strong beat.',
+  ],
+  squirrel: [
+    'Checklist first: clean clips, tight timing, balanced audio, then export!',
+    'Did we double-check the pacing? Every second should earn its spot.',
+    'Saving that tip for later—it is super practical for multi-clip edits.',
+  ],
+  raccoon: [
+    'Let us just test it and see how it plays on the timeline!',
+    'No need to overthink—drop the clip in and tweak from there.',
+    'My curiosity is winning—let us try the boldest cut first!',
+  ],
+  'polar-bear': [
+    'Take a breath and look at the whole arc—the quiet beats hold it together.',
+    'The snowfield is calm today. Good stories grow when you give them space.',
+    'That is a thoughtful point. Let me add one more perspective.',
+  ],
+  owl: [
+    'Looking at the big picture, three things decide whether viewers stay.',
+    'Let us test that claim—there is one subtle gap in that reasoning.',
+    'To sum up: clear hook, clean rhythm, and a memorable closing frame.',
+  ],
+  deer: [
+    'Hmm… did you catch that tiny detail in the background?',
+    'I am quietly watching from the edge—that transition felt really smooth.',
+    'Slowing down for half a second can make a whole scene breathe.',
+  ],
+  elephant: [
+    'That reminds me of our favorite reel from last season!',
+    'Every small clip adds up when you remember how the day felt.',
+    'Everyone is doing great—take your time and enjoy the edit.',
+  ],
+  hedgehog: [
+    'Careful now—let us double-check the timing before locking that in.',
+    'I prefer playing it safe and testing one tweak at a time.',
+    'Good idea, as long as we keep the captions super easy to read.',
+  ],
+  frog: [
+    'Ribbit! Drop a surprise beat right there and wake everyone up!',
+    'Let us jump straight into the best part—zero boring seconds!',
+    'Haha, now that is a plot twist I would watch twice!',
+  ],
+};
+
+export function getFallbackLine(species: AnimalSpecies, seed: number, locale = 'en'): string {
+  const table = isKoreanLocale(locale) ? FALLBACK_LINES : FALLBACK_LINES_EN;
+  const lines = table[species];
+  return (
+    lines[Math.abs(Math.floor(seed)) % lines.length] ??
+    lines[0] ??
+    (isKoreanLocale(locale) ? '그렇구나!' : 'Good point!')
+  );
 }
 
 const TREND_CLIENT_TTL_MS = 15 * 60 * 1000;
@@ -296,7 +423,18 @@ async function loadTrendPool(
 }
 
 /** 게이트웨이 /v1/trends에서 안 토론한 주제를 반환한다. 한 배치를 다 쓰면 겹치지 않는 새 배치를 받는다. */
-export async function requestDiscussionTopic(signal?: AbortSignal): Promise<DiscussionTopicInfo> {
+export async function requestDiscussionTopic(
+  signal?: AbortSignal,
+  locale = 'en'
+): Promise<DiscussionTopicInfo> {
+  if (!isKoreanLocale(locale)) {
+    const enFallback =
+      pickUnusedTopic([...FALLBACK_TOPICS_EN], true) ??
+      FALLBACK_TOPICS_EN[0] ?? { topic: 'What makes a great highlight reel?' };
+    markTopicDiscussed(enFallback.topic);
+    return enFallback;
+  }
+
   if (
     cachedTopics.length > 0 &&
     performance.now() - trendPoolFetchedAt < TREND_CLIENT_TTL_MS
@@ -342,8 +480,10 @@ export async function requestDiscussionBriefing(
   topic: string,
   context: string | undefined,
   signal?: AbortSignal,
-  keyword?: string
+  keyword?: string,
+  locale = 'en'
 ): Promise<DiscussionBriefing | null> {
+  if (!isKoreanLocale(locale)) return null;
   const key = topic.trim().toLowerCase().slice(0, 240);
   const hit = briefingCache.get(key);
   if (hit && performance.now() - hit.fetchedAt < BRIEFING_CLIENT_TTL_MS) return hit.briefing;
@@ -408,22 +548,35 @@ function cleanLine(raw: string): string {
 }
 
 /** 모델이 대사 대신 설명을 내놓을 때를 걸러낸다. */
-function isValidLine(text: string): boolean {
+function isValidLine(text: string, locale = 'en'): boolean {
   if (text.length < 12 || text.length > 110) return false;
-  if ((text.match(/[가-힣]/g)?.length ?? 0) < 5) return false;
-  if ((text.match(/[A-Za-z]/g)?.length ?? 0) > 14) return false;
   if (/(user|assistant|system|thinking|sure,|here is|act as|prompt|프롬프트|대사만|JSON)/i.test(text)) {
     return false;
   }
+  if (isKoreanLocale(locale)) {
+    if ((text.match(/[가-힣]/g)?.length ?? 0) < 5) return false;
+    if ((text.match(/[A-Za-z]/g)?.length ?? 0) > 14) return false;
+    return true;
+  }
+  // English / non-Korean: reject Korean text and require readable Latin words.
+  if (/[가-힣]/.test(text)) return false;
+  if ((text.match(/[A-Za-z]/g)?.length ?? 0) < 8) return false;
   return true;
 }
 
-function turnHint(turnIndex: number): string {
-  if (turnIndex < 2) return '첫인상을 말하거나 아직 확인되지 않은 부분을 물어봐.';
-  if (turnIndex < 5) return '아까 나온 말을 근거로 삼거나, 배경·원인을 확인하는 질문을 해.';
-  if (turnIndex < 9) return '내 생각과 이유를 구체적으로 말하고, 다른 의견도 함께 언급해.';
-  if (turnIndex < 14) return '앞선 의견에 반박하거나 예외를 들어 더 깊이 파고들어.';
-  return '지금까지 나온 의견을 정리하고 남은 쟁점을 짚어줘.';
+function turnHint(turnIndex: number, locale = 'en'): string {
+  if (isKoreanLocale(locale)) {
+    if (turnIndex < 2) return '첫인상을 말하거나 아직 확인되지 않은 부분을 물어봐.';
+    if (turnIndex < 5) return '아까 나온 말을 근거로 삼거나, 배경·원인을 확인하는 질문을 해.';
+    if (turnIndex < 9) return '내 생각과 이유를 구체적으로 말하고, 다른 의견도 함께 언급해.';
+    if (turnIndex < 14) return '앞선 의견에 반박하거나 예외를 들어 더 깊이 파고들어.';
+    return '지금까지 나온 의견을 정리하고 남은 쟁점을 짚어줘.';
+  }
+  if (turnIndex < 2) return 'Share a first impression or ask a curious opening question.';
+  if (turnIndex < 5) return 'Build on what was just said or ask why it works that way.';
+  if (turnIndex < 9) return 'Give a concrete take with a quick reason and respond to another view.';
+  if (turnIndex < 14) return 'Playfully challenge the previous point or offer an exception.';
+  return 'Wrap up the main thread and note one fun takeaway.';
 }
 
 /** 매 턴 /v1/chat/completions로 조사 자료를 반영한 한 발언을 받는다. */
@@ -437,6 +590,7 @@ export async function requestAnimalLine(params: {
   briefing?: DiscussionBriefing;
   turnIndex?: number;
   history?: DiscussionEntry[];
+  locale?: string;
   signal?: AbortSignal;
 }): Promise<AnimalSpeech> {
   const {
@@ -449,40 +603,60 @@ export async function requestAnimalLine(params: {
     briefing,
     turnIndex = 0,
     history,
+    locale = 'en',
     signal,
   } = params;
+  const isKo = isKoreanLocale(locale);
   const now = performance.now();
   const fallback = (): AnimalSpeech => ({
-    text: getFallbackLine(speaker, Math.floor(now / 1500) + (history?.length ?? 0)),
+    text: getFallbackLine(speaker, Math.floor(now / 1500) + (history?.length ?? 0), locale),
   });
 
   if (signal?.aborted || now < localFallbackUntil) return fallback();
 
-  // 모델은 지정하지 않는다. 게이트웨이가 현재 차단되지 않은 텍스트 모델을 골라
-  // 실패하면 다음 모델로 넘어가며, 클라이언트는 그 결과만 받는다.
-  const speakerLabel = ANIMAL_LABELS[speaker];
-  const listenerLabel = ANIMAL_LABELS[listener];
-  const persona = ANIMAL_PERSONAS[speaker];
+  const speakerLabel = getAnimalLabel(speaker, locale);
+  const listenerLabel = getAnimalLabel(listener, locale);
+  const persona = getAnimalPersona(speaker, locale);
   const transcript = (history ?? [])
     .slice(-6)
-    .map((entry) => `${ANIMAL_LABELS[entry.speaker]}: ${entry.text}`)
+    .map((entry) => `${getAnimalLabel(entry.speaker, locale)}: ${entry.text}`)
     .join('\n');
 
   const briefingLines: string[] = [];
   if (briefing) {
-    briefingLines.push(`배경: ${briefing.background}`);
+    briefingLines.push(isKo ? `배경: ${briefing.background}` : `Background: ${briefing.background}`);
     for (const fact of briefing.facts.slice(0, 3)) {
-      briefingLines.push(`확인된 내용: ${fact.claim} (출처: ${fact.source})`);
+      briefingLines.push(
+        isKo
+          ? `확인된 내용: ${fact.claim} (출처: ${fact.source})`
+          : `Fact: ${fact.claim} (Source: ${fact.source})`
+      );
     }
     for (const question of briefing.questions.slice(0, 2)) {
-      briefingLines.push(`쟁점 질문: ${question}`);
+      briefingLines.push(isKo ? `쟁점 질문: ${question}` : `Question: ${question}`);
     }
-    if (briefing.limitation) briefingLines.push(`주의: ${briefing.limitation}`);
+    if (briefing.limitation) {
+      briefingLines.push(isKo ? `주의: ${briefing.limitation}` : `Note: ${briefing.limitation}`);
+    }
   }
 
-  const userPrompt = topic
-    ? `오늘 토론 주제: "${topic}"\n${topicContext ? `화제 배경: ${topicContext}\n` : ''}${briefingLines.length ? `${briefingLines.join('\n')}\n` : ''}지금까지의 발언:\n${transcript || '(아직 없음)'}\n\n${speakerLabel}로서 ${turnHint(turnIndex)} 반드시 새로운 내용(질문·이유·반박·예시)을 하나 더하고, 한국어 반말 40~90자(최대 100자)로 말해줘. ${previousText ? `바로 앞의 ${previousSpeaker ? ANIMAL_LABELS[previousSpeaker] : listenerLabel} 말을 구체적으로 받아줘.` : ''}`
-    : `지금까지의 발언:\n${transcript || '(아직 없음)'}\n${listenerLabel}에게 ${speakerLabel}답게 먼저 말을 걸어줘. 한국어 반말 40~90자(최대 100자).`;
+  const prevSpeakerLabel = previousSpeaker ? getAnimalLabel(previousSpeaker, locale) : listenerLabel;
+  const systemPrompt = isKo
+    ? `너는 PenguinCut 설원에 사는 아기 ${speakerLabel}이다. MBTI는 ${ANIMAL_MBTI[speaker]}(${persona.keyword})이고 성향은 '${persona.style}'이다. ` +
+      '이 성향을 살려 오직 한국어 반말 한 문단만 출력한다. ' +
+      '같은 말을 반복하지 말고, 확인되지 않은 사실은 단정하지 말고, ' +
+      '설명·분석·영어·따옴표·이모지·JSON은 절대 쓰지 않는다. 40~90자, 100자 넘지 마.'
+    : `You are a baby ${speakerLabel} living on the PenguinCut snowfield. Your MBTI is ${ANIMAL_MBTI[speaker]} (${persona.keyword}) and your personality is "${persona.style}". ` +
+      'Output ONLY one short, natural, friendly English sentence (35-95 characters, max 105 characters). ' +
+      'Never repeat prior lines, never use quotes, emojis, JSON, or meta-commentary.';
+
+  const userPrompt = isKo
+    ? topic
+      ? `오늘 토론 주제: "${topic}"\n${topicContext ? `화제 배경: ${topicContext}\n` : ''}${briefingLines.length ? `${briefingLines.join('\n')}\n` : ''}지금까지의 발언:\n${transcript || '(아직 없음)'}\n\n${speakerLabel}로서 ${turnHint(turnIndex, locale)} 반드시 새로운 내용(질문·이유·반박·예시)을 하나 더하고, 한국어 반말 40~90자(최대 100자)로 말해줘. ${previousText ? `바로 앞의 ${prevSpeakerLabel} 말을 구체적으로 받아줘.` : ''}`
+      : `지금까지의 발언:\n${transcript || '(아직 없음)'}\n${listenerLabel}에게 ${speakerLabel}답게 먼저 말을 걸어줘. 한국어 반말 40~90자(최대 100자).`
+    : topic
+      ? `Discussion topic: "${topic}"\n${topicContext ? `Context: ${topicContext}\n` : ''}${briefingLines.length ? `${briefingLines.join('\n')}\n` : ''}Recent lines:\n${transcript || '(none yet)'}\n\nAs ${speakerLabel}, ${turnHint(turnIndex, locale)} Add one fresh idea in natural casual English (35-95 characters). ${previousText ? `Respond directly to ${prevSpeakerLabel}'s last line.` : ''}`
+      : `Recent lines:\n${transcript || '(none yet)'}\nStart a friendly chat with ${listenerLabel} as ${speakerLabel} in natural casual English (35-95 characters).`;
 
   const base = DEFAULT_CONFIG.baseUrl.replace(/\/$/, '');
   const chatSignal = fetchWithTimeout(CHAT_TIMEOUT_MS, signal);
@@ -499,14 +673,7 @@ export async function requestAnimalLine(params: {
       },
       body: JSON.stringify({
         messages: [
-          {
-            role: 'system',
-            content:
-              `너는 PenguinCut 설원에 사는 아기 ${speakerLabel}이다. MBTI는 ${ANIMAL_MBTI[speaker]}(${persona.keyword})이고 성향은 '${persona.style}'이다. ` +
-              '이 성향을 살려 오직 한국어 반말 한 문단만 출력한다. ' +
-              '같은 말을 반복하지 말고, 확인되지 않은 사실은 단정하지 말고, ' +
-              '설명·분석·영어·따옴표·이모지·JSON은 절대 쓰지 않는다. 40~90자, 100자 넘지 마.',
-          },
+          { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
         temperature: 1,
@@ -523,7 +690,7 @@ export async function requestAnimalLine(params: {
       const content = result.choices?.[0]?.message?.content;
       if (typeof content === 'string' && content.trim()) {
         const cleaned = cleanLine(content);
-        if (isValidLine(cleaned)) {
+        if (isValidLine(cleaned, locale)) {
           text = cleaned;
           consecutiveFailures = 0;
         }

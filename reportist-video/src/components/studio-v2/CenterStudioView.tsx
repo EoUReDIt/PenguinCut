@@ -34,13 +34,22 @@ import {
   type DateFormatOption,
 } from '../../services/videoMetadata.ts';
 import { getStoredHighlightMode } from '../../services/highlightModeStorage.ts';
+import {
+  generateUniqueProjectTitle,
+  getStoredSubtitleTone,
+  refineSubtitlesWithContext,
+} from '../../services/subtitleRefineService.ts';
+import { notify } from '../../services/toastService.ts';
+import { formatAnalysisEta } from '../../services/analysisEta.ts';
 import { loadLibraryAudioFile, type AudioLibraryTrack } from '../../data/audioLibrary.ts';
 import type {
   ExportResolution,
   HighlightMode,
   HighlightSegment,
+  MusicBeatSummary,
   VideoOverlayOptions,
 } from '../../types/video.ts';
+import { decodeMusicBeatMap } from '../../services/musicBeatAnalysis.ts';
 import { useI18n } from '../../i18n/index.tsx';
 import {
   clearStudioOnboardingStep,
@@ -66,6 +75,7 @@ import { SharedVideoPreview } from '../community/SharedVideoPreview.tsx';
 import type { VideoShareItem } from '../../types/share.ts';
 import { TimelineDock } from './TimelineDock.tsx';
 import { UnusedCandidatesStrip } from './UnusedCandidatesStrip.tsx';
+import { SeedPoolBar } from './SeedPoolBar.tsx';
 import { reinsertCandidate } from '../../services/highlightSelection.ts';
 import { RightInspectorDrawer } from './RightInspectorDrawer.tsx';
 import {
@@ -82,6 +92,7 @@ import {
 import { buildTimeline, resolveTimelineItem } from './timelineModel.ts';
 import {
   createDefaultOverlayOptions,
+  type ExportBlockReason,
   type InspectorTarget,
   type PreviewRange,
   type PreviewRequest,
@@ -128,7 +139,7 @@ const SubtitleDownloadModal = lazy(() =>
  * App의 상태/핸들러를 그대로 재사용하고, UI 레이아웃·상태 전이만 새로 구현한다.
  */
 export const CenterStudioView = (props: StudioV2Props) => {
-  const { ui, dict } = useI18n();
+  const { ui, dict, locale } = useI18n();
   const {
     result,
     videos,
@@ -346,7 +357,16 @@ export const CenterStudioView = (props: StudioV2Props) => {
 
   const commitSegments = useCallback(
     (next: HighlightSegment[]) => {
-      if (result && !isProcessing) props.onUpdateFinalResult({ ...result, segments: next });
+      if (!result || isProcessing) return;
+      const activeIdx = result.activeSeedIndex ?? 0;
+      const nextSeedPool = result.seedPool?.map((seed, idx) =>
+        idx === activeIdx ? { ...seed, segments: next, isUserEdited: true } : seed
+      );
+      props.onUpdateFinalResult({
+        ...result,
+        segments: next,
+        seedPool: nextSeedPool,
+      });
     },
     [result, isProcessing, props]
   );
@@ -383,13 +403,27 @@ export const CenterStudioView = (props: StudioV2Props) => {
       if (!result || isProcessing || removingVideoIds.size > 0) return;
       const next = reinsertCandidate(localSegments, candidate);
       const remaining = (result.unusedSegments ?? []).filter((c) => c.id !== candidate.id);
+      const activeIdx = result.activeSeedIndex ?? 0;
       if (!next) {
         // 이미 같은 구간이 타임라인에 있으면(편집으로 겹침) 후보 목록에서만 뺀다.
-        props.onUpdateFinalResult({ ...result, unusedSegments: remaining });
+        const nextSeedPool = result.seedPool?.map((seed, idx) =>
+          idx === activeIdx ? { ...seed, unusedSegments: remaining } : seed
+        );
+        props.onUpdateFinalResult({ ...result, unusedSegments: remaining, seedPool: nextSeedPool });
         return;
       }
       setLocalSegments(next);
-      props.onUpdateFinalResult({ ...result, segments: next, unusedSegments: remaining });
+      const nextSeedPool = result.seedPool?.map((seed, idx) =>
+        idx === activeIdx
+          ? { ...seed, segments: next, unusedSegments: remaining, isUserEdited: true }
+          : seed
+      );
+      props.onUpdateFinalResult({
+        ...result,
+        segments: next,
+        unusedSegments: remaining,
+        seedPool: nextSeedPool,
+      });
       setSelectedSegmentId(candidate.id);
     },
     [result, isProcessing, removingVideoIds, localSegments, props]
@@ -491,6 +525,69 @@ export const CenterStudioView = (props: StudioV2Props) => {
     [bgmVolume, onBgmChange, onCustomAudioChange]
   );
 
+  // ---------- 클리핑 프롬프트 & 음악 보조 클리핑 (기본 OFF) ----------
+  const [promptEnabled, setPromptEnabled] = useState(false);
+  const [clippingPrompt, setClippingPrompt] = useState('');
+  const [musicAssistEnabled, setMusicAssistEnabled] = useState(false);
+  const [musicAssistFile, setMusicAssistFile] = useState<File | null>(null);
+  const [musicBeatPreview, setMusicBeatPreview] = useState<MusicBeatSummary | null>(null);
+  const [isDecodingMusic, setIsDecodingMusic] = useState(false);
+  const [musicDecodeError, setMusicDecodeError] = useState(false);
+  const [lastAnalyzedGuidanceSig, setLastAnalyzedGuidanceSig] = useState<string>('');
+
+  const currentGuidanceSig = useMemo(() => {
+    const p = promptEnabled ? clippingPrompt.trim().slice(0, 300) : '';
+    const m =
+      musicAssistEnabled && musicAssistFile
+        ? `${musicAssistFile.name}|${musicAssistFile.size}|${musicAssistFile.lastModified}`
+        : '';
+    return `${p}::${musicAssistEnabled ? '1' : '0'}::${m}`;
+  }, [promptEnabled, clippingPrompt, musicAssistEnabled, musicAssistFile]);
+
+  const hasGuidanceChanges =
+    Boolean(result) &&
+    videos.length > 0 &&
+    currentGuidanceSig !== lastAnalyzedGuidanceSig;
+
+  useEffect(() => {
+    if (!musicAssistFile) {
+      setMusicBeatPreview(null);
+      setIsDecodingMusic(false);
+      setMusicDecodeError(false);
+      return;
+    }
+    const controller = new AbortController();
+    setIsDecodingMusic(true);
+    setMusicDecodeError(false);
+    void decodeMusicBeatMap(musicAssistFile, { signal: controller.signal }).then((summary) => {
+      if (controller.signal.aborted) return;
+      setIsDecodingMusic(false);
+      if (summary) {
+        setMusicBeatPreview(summary);
+        setMusicDecodeError(false);
+      } else {
+        setMusicBeatPreview(null);
+        setMusicDecodeError(true);
+      }
+    });
+    return () => controller.abort();
+  }, [musicAssistFile]);
+
+  const handlePickMusicAssistFile = useCallback(
+    (file: File) => {
+      setMusicAssistFile(file);
+      // 음악 보조 클리핑용 오디오를 스튜디오 BGM에도 자동 연결해 미리보기와 내보내기가 비트와 정확히 맞도록 한다.
+      pickAudioFile(file);
+    },
+    [pickAudioFile]
+  );
+
+  const handleClearMusicAssistFile = useCallback(() => {
+    setMusicAssistFile(null);
+    setMusicBeatPreview(null);
+    setMusicDecodeError(false);
+  }, []);
+
   // 보관함 음원을 선택하면 실제 병합에 쓰이는 File로 바꿔 커스텀 오디오로 적용한다.
   const applyLibraryTrack = useCallback(
     async (track: AudioLibraryTrack | null) => {
@@ -522,8 +619,10 @@ export const CenterStudioView = (props: StudioV2Props) => {
   const [isDateFormatOpen, setIsDateFormatOpen] = useState(false);
   const [isSubtitleDownloadOpen, setIsSubtitleDownloadOpen] = useState(false);
   const [dateFormat, setDateFormat] = useState<DateFormatOption>(getStoredDateFormat);
-  // 날짜 형식·나이 옵션은 오버레이 객체 밖의 저장값이라 변경 시 캔버스 재그리기를 명시적으로 트리거한다.
+  // 날짜 형식 옵션은 오버레이 객체 밖의 저장값이라 변경 시 캔버스 재그리기를 명시적으로 트리거한다.
   const [settingsRevision, setSettingsRevision] = useState(0);
+  const [isGeneratingTitle, setIsGeneratingTitle] = useState(false);
+  const [isGeneratingCaptions, setIsGeneratingCaptions] = useState(false);
 
   // ── 첫 실행 온보딩 ────────────────────────────────────────────────
   const [isOnboardingWelcomeOpen, setIsOnboardingWelcomeOpen] = useState(false);
@@ -1207,15 +1306,107 @@ export const CenterStudioView = (props: StudioV2Props) => {
   // ---------- 액션 ----------
   const startAnalysis = useCallback(() => {
     if (isProcessing || removingVideoIds.size > 0) return;
+    setLastAnalyzedGuidanceSig(currentGuidanceSig);
+    const activeAudioFile = musicAssistEnabled ? (musicAssistFile ?? customAudioFile) : customAudioFile;
     // 설정 모달에서 바꾼 하이라이트 방식을 분석에도 그대로 반영한다.
     onStartAiAnalysis(
       overlayOptions,
-      customAudioFile,
+      activeAudioFile,
       bgmPresetId,
       bgmVolume,
-      getStoredHighlightMode()
+      getStoredHighlightMode(),
+      undefined,
+      {
+        clippingPrompt: promptEnabled ? clippingPrompt.trim() : undefined,
+        musicAssistEnabled,
+        musicAssistFile: musicAssistEnabled ? (musicAssistFile ?? customAudioFile) : null,
+      }
     );
-  }, [isProcessing, removingVideoIds, onStartAiAnalysis, overlayOptions, customAudioFile, bgmPresetId, bgmVolume]);
+  }, [
+    isProcessing,
+    removingVideoIds,
+    currentGuidanceSig,
+    musicAssistEnabled,
+    musicAssistFile,
+    customAudioFile,
+    onStartAiAnalysis,
+    overlayOptions,
+    bgmPresetId,
+    bgmVolume,
+    promptEnabled,
+    clippingPrompt,
+  ]);
+
+  // ---------- 4-시드 대안 편집 풀 전환 (즉시 전환, 수동 편집 보존) ----------
+  const handleSelectSeed = useCallback(
+    (targetIndex: number) => {
+      if (!result?.seedPool || isProcessing || removingVideoIds.size > 0) return;
+      const pool = result.seedPool;
+      if (targetIndex < 0 || targetIndex >= pool.length) return;
+      const currentIdx = result.activeSeedIndex ?? 0;
+      if (targetIndex === currentIdx) return;
+
+      const updatedPool = pool.map((seed, idx) =>
+        idx === currentIdx
+          ? {
+              ...seed,
+              segments: localSegments,
+              unusedSegments: result.unusedSegments ?? seed.unusedSegments,
+            }
+          : seed
+      );
+      const nextSeed = updatedPool[targetIndex];
+      const nextSegments = nextSeed.segments.map((s) => ({ ...s }));
+      const nextUnused = nextSeed.unusedSegments.map((s) => ({ ...s }));
+      const segsDur = nextSegments.reduce((sum, s) => sum + s.duration, 0);
+      const nextDuration = Math.round(
+        ((result.introDuration ?? 0) + segsDur + (result.outroDuration ?? 0)) * 10
+      ) / 10;
+
+      // 시드 전환 시 비행 애니메이션을 다시 트리거하지 않도록 도착 ID를 즉시 등록한다.
+      nextSegments.forEach((s) => dispatchedIdsRef.current.add(s.id));
+      setPreviewRange(null);
+      setIsPlaying(false);
+      seek(0);
+
+      if (selectedSegmentId && !nextSegments.some((s) => s.id === selectedSegmentId)) {
+        setSelectedSegmentId(null);
+      }
+      if (
+        (activeInspector?.type === 'cut' || activeInspector?.type === 'location') &&
+        !nextSegments.some((s) => s.id === activeInspector.segmentId)
+      ) {
+        setActiveInspector(null);
+      }
+
+      setLocalSegments(nextSegments);
+      props.onUpdateFinalResult({
+        ...result,
+        segments: nextSegments,
+        unusedSegments: nextUnused.length > 0 ? nextUnused : undefined,
+        seedPool: updatedPool,
+        activeSeedIndex: targetIndex,
+        duration: nextDuration,
+      });
+    },
+    [
+      result,
+      isProcessing,
+      removingVideoIds,
+      localSegments,
+      seek,
+      selectedSegmentId,
+      activeInspector,
+      props,
+    ]
+  );
+
+  const handleRegenerateSeed = useCallback(() => {
+    if (!result?.seedPool || result.seedPool.length <= 1) return;
+    const currentIdx = result.activeSeedIndex ?? 0;
+    const nextIdx = (currentIdx + 1) % result.seedPool.length;
+    handleSelectSeed(nextIdx);
+  }, [result?.seedPool, result?.activeSeedIndex, handleSelectSeed]);
 
   /**
    * 원본 영상 삭제 오케스트레이션.
@@ -1362,13 +1553,9 @@ export const CenterStudioView = (props: StudioV2Props) => {
   );
 
   const handleResetProject = useCallback(() => {
-    const confirmed = window.confirm(
-      ui('현재 올린 영상과 편집 내용이 모두 사라져요. 새 작업을 시작할까요?')
-    );
-    if (!confirmed) return;
     setIsSettingsOpen(false);
     onReset?.();
-  }, [onReset, ui]);
+  }, [onReset]);
 
   const confirmExport = useCallback(
     async (res: ExportResolution) => {
@@ -1404,6 +1591,133 @@ export const CenterStudioView = (props: StudioV2Props) => {
       result?.suggestedTitle,
     ]
   );
+
+  const handleRegenerateTitle = useCallback(async () => {
+    if (isGeneratingTitle || isProcessing || isReStitching || displaySegments.length === 0) return;
+    setIsGeneratingTitle(true);
+    try {
+      const { title } = await generateUniqueProjectTitle({
+        segments: displaySegments,
+        locale,
+        tone: getStoredSubtitleTone(),
+        previousTitle: overlayOptions.titleText || result?.suggestedTitle || '',
+        model: selectedModel,
+        clippingPrompt: promptEnabled ? clippingPrompt.trim() : result?.appliedPrompt,
+      });
+      if (title) {
+        updateOverlay({ titleText: title, showTitle: true });
+        if (result) {
+          props.onUpdateFinalResult({ ...result, suggestedTitle: title });
+        }
+        notify.success(ui('새 AI 제목을 적용했어요'), { description: title });
+      }
+    } catch {
+      notify.error(ui('AI 제목 생성에 실패했어요. 잠시 후 다시 시도해 주세요.'));
+    } finally {
+      setIsGeneratingTitle(false);
+    }
+  }, [
+    isGeneratingTitle,
+    isProcessing,
+    isReStitching,
+    displaySegments,
+    locale,
+    overlayOptions.titleText,
+    result,
+    selectedModel,
+    promptEnabled,
+    clippingPrompt,
+    updateOverlay,
+    props,
+    ui,
+  ]);
+
+  const handleRegenerateCaptions = useCallback(
+    async (targetSegmentId?: string) => {
+      if (isGeneratingCaptions || isProcessing || isReStitching || displaySegments.length === 0) {
+        return;
+      }
+      const targetSegments = targetSegmentId
+        ? displaySegments.filter((seg) => seg.id === targetSegmentId)
+        : displaySegments;
+      if (targetSegments.length === 0) return;
+
+      setIsGeneratingCaptions(true);
+      try {
+        const refinedMap = await refineSubtitlesWithContext({
+          segments: targetSegments,
+          tone: getStoredSubtitleTone(),
+          videoTitle: overlayOptions.titleText || result?.suggestedTitle || '',
+          locale,
+          model: selectedModel,
+          highlightMode: props.initialHighlightMode ?? getStoredHighlightMode(),
+          clippingPrompt: promptEnabled ? clippingPrompt.trim() : result?.appliedPrompt,
+        });
+
+        let updatedCount = 0;
+        const nextSegments = localSegments.map((seg) => {
+          const nextCaption = refinedMap[seg.id];
+          if (nextCaption && nextCaption.trim()) {
+            updatedCount += 1;
+            return { ...seg, subtitleTitle: nextCaption.trim() };
+          }
+          return seg;
+        });
+
+        if (updatedCount > 0) {
+          setLocalSegments(nextSegments);
+          commitSegments(nextSegments);
+          if (overlayOptions.showSubtitle === false) {
+            updateOverlay({ showSubtitle: true });
+          }
+          setSubtitleRefreshed(true);
+          window.setTimeout(() => setSubtitleRefreshed(false), 1800);
+          notify.success(
+            targetSegmentId
+              ? ui('이 컷의 AI 자막을 새로 만들었어요')
+              : ui('{count}개 컷의 AI 자막을 새로 만들었어요', { count: updatedCount })
+          );
+        }
+      } catch {
+        notify.error(ui('AI 자막 생성에 실패했어요. 잠시 후 다시 시도해 주세요.'));
+      } finally {
+        setIsGeneratingCaptions(false);
+      }
+    },
+    [
+      isGeneratingCaptions,
+      isProcessing,
+      isReStitching,
+      displaySegments,
+      overlayOptions.titleText,
+      overlayOptions.showSubtitle,
+      result?.suggestedTitle,
+      result?.appliedPrompt,
+      locale,
+      selectedModel,
+      promptEnabled,
+      clippingPrompt,
+      props.initialHighlightMode,
+      localSegments,
+      commitSegments,
+      updateOverlay,
+      ui,
+    ]
+  );
+
+  const exportBlockReason: ExportBlockReason = isReStitching
+    ? 'exporting'
+    : isProcessing
+    ? 'analyzing'
+    : removingVideoIds.size > 0
+    ? 'removing-clip'
+    : videos.length === 0
+    ? 'no-videos'
+    : displaySegments.length === 0
+    ? 'needs-analysis'
+    : null;
+
+  const canExportNow = exportBlockReason === null;
 
   if (!isWide) return <DesktopOnlyGate />;
 
@@ -1442,8 +1756,9 @@ export const CenterStudioView = (props: StudioV2Props) => {
         isDockOpen={isDockOpen}
         onToggleDock={toggleDock}
         onExport={() => setIsExportOpen(true)}
-        canExport={displaySegments.length > 0 && !isProcessing}
+        canExport={canExportNow}
         isExporting={isReStitching}
+        exportBlockReason={exportBlockReason}
         orientation={orientation}
         onOrientationChange={(o) => onOrientationChange?.(o)}
       />
@@ -1470,6 +1785,7 @@ export const CenterStudioView = (props: StudioV2Props) => {
           collapsed={!isDockOpen}
           landedVideos={landedVideos}
           videoTasks={progress?.videoTasks}
+          analysisProgress={progress}
           removingVideoIds={removingVideoIds}
           activeTab={dockTab}
           onTabChange={handleDockTabChange}
@@ -1489,6 +1805,20 @@ export const CenterStudioView = (props: StudioV2Props) => {
           onLoadSampleVideos={onLoadSampleVideos}
           isLoadingSample={isLoadingSample}
           isOnboardingActive={onboardingInProgress}
+          promptEnabled={promptEnabled}
+          onTogglePromptEnabled={setPromptEnabled}
+          clippingPrompt={clippingPrompt}
+          onChangeClippingPrompt={setClippingPrompt}
+          musicAssistEnabled={musicAssistEnabled}
+          onToggleMusicAssistEnabled={setMusicAssistEnabled}
+          musicAssistFile={musicAssistFile}
+          onPickMusicAssistFile={handlePickMusicAssistFile}
+          onClearMusicAssistFile={handleClearMusicAssistFile}
+          studioBgmFile={customAudioFile}
+          musicBeatSummary={musicBeatPreview ?? result?.musicBeatSummary ?? null}
+          isDecodingMusic={isDecodingMusic}
+          musicDecodeError={musicDecodeError}
+          hasGuidanceChanges={hasGuidanceChanges}
         />
 
         <div className="sv2-center" onContextMenu={handleStageContextMenu}>
@@ -1503,26 +1833,49 @@ export const CenterStudioView = (props: StudioV2Props) => {
             }}
           />
           <div className="sv2-stage-wrap">
-            {isProcessing && (
-              <div className="sv2-status-pill" role="status" aria-live="polite" data-tour="onboarding-status">
-                <span className="sv2-spinner" />
-                <span className="sv2-status-pill-text">
-                  <ShimmeringText
-                    text={
-                      progress?.statusMessage ||
-                      ui('장면을 분석하고 있어요. 끝나면 타임라인에 바로 채워져요.')
-                    }
-                    duration={1.1}
-                  />
-                </span>
-                <div className="sv2-progress-bar sv2-status-pill-bar">
+            {isProcessing && (() => {
+              const pct = Math.max(0, Math.min(100, Math.round(progress?.progressPercent ?? 0)));
+              const etaLabel = formatAnalysisEta(progress?.estimatedRemainingSec, pct, ui);
+              const statusText =
+                progress?.statusMessage ||
+                ui('장면을 분석하고 있어요. 끝나면 타임라인에 바로 채워져요.');
+              return (
+                <div
+                  className="sv2-status-pill"
+                  role="status"
+                  aria-live="polite"
+                  data-tour="onboarding-status"
+                >
+                  <div className="sv2-status-pill-head">
+                    <span className="sv2-status-pill-left">
+                      <span className="sv2-spinner" />
+                      <span className="sv2-status-pill-text">
+                        <ShimmeringText text={statusText} duration={1.1} />
+                      </span>
+                    </span>
+                    <span className="sv2-status-pill-metrics">
+                      <span className="sv2-status-pill-pct">{pct}%</span>
+                      <span className="sv2-status-pill-sep" aria-hidden="true">·</span>
+                      <span className="sv2-status-pill-eta">{etaLabel}</span>
+                    </span>
+                  </div>
                   <div
-                    className="sv2-progress-fill"
-                    style={{ width: `${progress?.progressPercent ?? 0}%` }}
-                  />
+                    className="sv2-progress-bar sv2-status-pill-bar"
+                    role="progressbar"
+                    aria-label={ui('AI 분석 진행률')}
+                    aria-valuenow={pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuetext={`${pct}% · ${etaLabel}`}
+                  >
+                    <div
+                      className="sv2-progress-fill"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
             {selectedSharedVideo ? (
               <SharedVideoPreview
                 item={selectedSharedVideo}
@@ -1549,6 +1902,10 @@ export const CenterStudioView = (props: StudioV2Props) => {
                 onOpenLocation={openLocation}
                 onUpdateSegment={updateSegment}
                 onUpdateOverlay={updateOverlay}
+                isGeneratingTitle={isGeneratingTitle}
+                isGeneratingCaptions={isGeneratingCaptions}
+                onRegenerateTitle={handleRegenerateTitle}
+                onRegenerateCaptions={() => handleRegenerateCaptions()}
                 revision={settingsRevision}
               />
             )}
@@ -1569,6 +1926,11 @@ export const CenterStudioView = (props: StudioV2Props) => {
           onOverlayChange={updateOverlay}
           onPreviewRequest={handlePreviewRequest}
           music={musicPanelProps}
+          onRegenerateTitle={handleRegenerateTitle}
+          isGeneratingTitle={isGeneratingTitle}
+          canRegenerateTitle={displaySegments.length > 0 && !isProcessing && !isReStitching}
+          onRegenerateCaption={(segId) => handleRegenerateCaptions(segId)}
+          isGeneratingCaption={isGeneratingCaptions}
           onClose={() => {
             setActiveInspector(null);
             clearPreview();
@@ -1697,6 +2059,15 @@ export const CenterStudioView = (props: StudioV2Props) => {
 
       </div>
 
+      {!isProcessing && result?.seedPool && result.seedPool.length > 0 && (
+        <SeedPoolBar
+          seeds={result.seedPool}
+          activeIndex={result.activeSeedIndex ?? 0}
+          locked={isProcessing || removingVideoIds.size > 0}
+          onSelectSeed={handleSelectSeed}
+          onRegenerate={handleRegenerateSeed}
+        />
+      )}
       <UnusedCandidatesStrip
         candidates={result?.unusedSegments ?? []}
         locked={isProcessing || removingVideoIds.size > 0}

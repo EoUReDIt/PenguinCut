@@ -1,7 +1,7 @@
 // components/studio-v2/OnboardingWelcomeModal.tsx
 // 첫 실행 시 "가이드를 볼지" 묻는 팝업. 언제든 "나중에"로 닫을 수 있다.
 import { useEffect, useRef } from 'react';
-import { ArrowRight, Play, Sparkles, X } from 'lucide-react';
+import { ArrowRight, FolderPlus, Play, Sparkles, X } from 'lucide-react';
 import { useI18n } from '../../i18n/index.tsx';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock.ts';
 
@@ -12,7 +12,7 @@ interface OnboardingWelcomeModalProps {
 }
 
 const PREVIEW_STEPS = [
-  '샘플 영상 넣기',
+  '영상 추가하기',
   'AI로 장면 고르기',
   '타임라인 · 자막 수정',
   'MP4 다운로드',
@@ -67,7 +67,7 @@ export const OnboardingWelcomeModal = ({
             <Sparkles size={26} />
           </div>
           <h2 id="sv2-onboarding-title">{ui('펭귄컷, 1분이면 충분해요')}</h2>
-          <p>{ui('샘플 영상으로 업로드부터 다운로드까지 같이 해볼게요.')}</p>
+          <p>{ui('내 영상으로 바로 시작하거나, 샘플 영상으로 1분 만에 둘러보세요.')}</p>
         </div>
 
         <ol className="sv2-onboarding-steps">
@@ -81,11 +81,11 @@ export const OnboardingWelcomeModal = ({
         </ol>
 
         <div className="sv2-onboarding-actions">
-          <button type="button" className="sv2-btn sv2-btn-ghost" onClick={onDismiss}>
-            {ui('나중에')}
+          <button type="button" className="sv2-btn sv2-btn-primary" onClick={onDismiss}>
+            <FolderPlus size={15} /> {ui('프로젝트 시작하기')}
           </button>
-          <button type="button" className="sv2-btn sv2-btn-primary" onClick={onStart}>
-            <Play size={15} fill="currentColor" /> {ui('샘플로 시작하기')}
+          <button type="button" className="sv2-btn sv2-btn-ghost" onClick={onStart}>
+            <Play size={14} fill="currentColor" /> {ui('샘플로 시작하기')}
           </button>
         </div>
       </div>
