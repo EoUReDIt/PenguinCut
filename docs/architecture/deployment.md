@@ -124,6 +124,7 @@ By default the web apps call the **upstream owner's** gateway and queue. A fork 
 
 - Users can override all four at runtime in **Settings → AI analysis → AI backend** (stored in localStorage `reportist_endpoints_v1`).
 - **Vercel:** `vercel.json` rewrites can't read env vars, and JSON has no comments. A fork either edits the `/v1` rewrite `destination` in `reportist-video/vercel.json` to its own gateway (recommended: same-origin, no CORS) or sets an absolute `VITE_GATEWAY_URL` and allows the app's origin in the gateway's CORS.
+- **Cloudflare Pages (0012):** `functions/v1/[[path]].ts` proxies `/v1/*` to the runtime secret `GATEWAY_URL` (and can add `GATEWAY_SECRET` server-side); leave `VITE_GATEWAY_URL` empty. See [`cloudflare-pages.md`](cloudflare-pages.md).
 - **Coolify / Docker / static hosts:** there is no rewrite, so set an absolute `VITE_GATEWAY_URL` (build-time) and allow the origin in the gateway's CORS, or proxy `/v1` in the reverse proxy.
 
 ---

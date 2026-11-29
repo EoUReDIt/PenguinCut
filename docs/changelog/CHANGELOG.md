@@ -19,6 +19,20 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Cloudflare Pages + Access hosting support
+- **Proposal:** 0012 (accepted by owner in chat; config and docs only, since agents can't reach Cloudflare)   **PR / branch:** [#28](https://github.com/EoUReDIt/PenguinCut/pull/28) `claude/impl-0012-cloudflare`
+- **Service(s):** reportist-video
+- **What changed:**
+  - `public/_redirects` and `public/_headers` are generated from `vercel.json` (`npm run pages:config`);
+  - the Pages Functions `functions/v1/[[path]].ts` and `functions/health.ts` replace Vercel's gateway rewrites. They forward to the runtime secret `GATEWAY_URL` (503 if it is unset, never the upstream gateway), add `GATEWAY_SECRET` server-side when the caller sent no `Authorization`, and drop the Access cookie and the `cf-*` headers;
+  - new guide `docs/architecture/cloudflare-pages.md`.
+- **Baseline changed:** no. Vercel routing (§2.9) is unchanged; the two generated files are inert on Vercel.
+- **Verification:**
+  - `npm run typecheck` ✅ (now includes `tsconfig.functions.json`);
+  - `npm run verify:highlights` ✅ (adds "cloudflare pages" 20/20: proxy checks with a fake fetch, plus the generated files matching `vercel.json`);
+  - `npm run build` ✅, and `dist/` contains `_redirects` and `_headers`.
+  - Not deployed to Cloudflare: there is no account access, so the manual checklist in the guide is open.
+
 ### 2026-11-29: Analyzer queue off by default; queue routes authenticated
 - **Proposal:** 0004 (accepted by owner in chat; options B + A-guards)   **PR / branch:** [#27](https://github.com/EoUReDIt/PenguinCut/pull/27) `claude/impl-0004-analyzer`
 - **Service(s):** reportist-video, reportist-analyzer
@@ -169,4 +183,3 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 | # | Proposal | PR | Would change the baseline? |
 |---|---|---|---|
 | 0008b | Beat sync + loudness hint (deferred from 0008) | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.5 |
-| 0012 | Cloudflare hosting | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) | 2.9 (rewrite) |

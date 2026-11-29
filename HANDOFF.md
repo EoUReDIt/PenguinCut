@@ -34,9 +34,18 @@ _Last updated: 2026-11-29._
   - The video queue is off unless `VITE_ANALYZER_QUEUE_URL` is set.
   - The analyzer's `/api/queue/*` needs `QUEUE_SECRET` or an Origin in `QUEUE_ALLOWED_ORIGINS` (fail-closed). `redis/exec` is off.
 
+- **0012 Cloudflare Pages implemented** (config and docs only): [#28](https://github.com/EoUReDIt/PenguinCut/pull/28) on `claude/impl-0012-cloudflare`, stacked on 0004.
+  - `public/_redirects`/`_headers` are generated from `vercel.json`.
+  - `functions/v1/[[path]].ts` proxies to `GATEWAY_URL`.
+  - The guide is `docs/architecture/cloudflare-pages.md`. The owner must do the dashboard and Access steps.
+
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
-- Next: 0012 on top of `claude/impl-0004-analyzer` (Cloudflare access is not available to agents: do the config and docs parts only).
+- All proposals 0001–0012 are implemented as a stack: #17 → #18 → #19 → #20 → #21 → #22 → #23 → #24 → #25 → #26 → #27 → #28, on top of `claude/docs-integration` (#16). **Nothing is merged to `main`.** The owner merges the stack in order.
+- Left over:
+  - 0008b (beat sync + loudness hint; see the CHANGELOG Proposed table);
+  - owner actions: rotate the old gateway secret; set `GATEWAY_ALLOWED_ORIGINS` and deploy the gateway before the front-ends; `QUEUE_ALLOWED_ORIGINS` if keeping a Space; the Cloudflare dashboard steps;
+  - live tests: providers, Ollama, real footage, Vercel, the HF Space and Cloudflare.
 - Suggested order once accepted:
   1. 0011 (security);
   2. 0002 → 0001 / 0003 (AI backend choice);
@@ -54,6 +63,8 @@ _Last updated: 2026-11-29._
 - AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.
 - `gatewayClient.ts`: any new transport (provider, queue change) goes inside `runPrompt()` so both 0009 passes use it.
 - Anything new that adds or removes segments after analysis must also keep `FinalVideoResult.unusedSegments` consistent (see `handleRemove` in `App.tsx`).
+- After editing `reportist-video/vercel.json`, run `npm run pages:config` and commit `public/_redirects` and `public/_headers` (`verify:highlights` checks that they match).
+- `npm run build` in `reportist-video` reruns the SEO generator, which rewrites dates in `index.html` and `public/**/index.html`. Revert those unless the task is SEO.
 - `reportist-video` verification: `npm run typecheck && npm run verify:highlights`. The harness covers only the deterministic code; still check model behavior manually against `docs/changelog/BASELINE.md` §4.
 - Anything that changes cut edges after analysis must run **after** `fitSegmentsToTarget` (or the fit undoes it) and must keep the total within `T ± 5 %`; use `restoreTargetBand()` from `highlightPolicy.ts` (0007 and 0008 do).
 - BYOK `transport` missing means **gateway** (legacy configs); only new saves default to `direct`. Read keys via `getStoredUserApiKeyConfig()` (it checks sessionStorage first), never localStorage directly.

@@ -111,6 +111,19 @@ try {
   for (const r of securityFailed) console.log(`    ✗ ${r.name}${r.got !== undefined ? `: got ${JSON.stringify(r.got)}` : ''}`);
   if (securityFailed.length > 0) exitCode = 1;
 
+  // 제안 0012: Cloudflare Pages 게이트웨이 프록시 + vercel.json과 _redirects/_headers 일치
+  const { runPagesProxyChecks } = await server.ssrLoadModule('/src/eval/pagesProxyEval.ts');
+  const pages = await runPagesProxyChecks();
+  const { readPagesConfigState } = await import('./generate-pages-config.mjs');
+  const pagesState = readPagesConfigState(root);
+  for (const k of ['redirects', 'headers']) {
+    pages.push({ name: `public/_${k} matches vercel.json (npm run pages:config)`, ok: pagesState.expected[k] === pagesState.actual[k] });
+  }
+  const pagesFailed = pages.filter((r) => !r.ok);
+  console.log(`cloudflare pages: ${pages.length - pagesFailed.length}/${pages.length} checks ✓`);
+  for (const r of pagesFailed) console.log(`    ✗ ${r.name}${r.got !== undefined ? `: got ${JSON.stringify(r.got)}` : ''}`);
+  if (pagesFailed.length > 0) exitCode = 1;
+
   if (summary.violations > 0) {
     console.error('\n불변 조건 위반이 있습니다.');
     exitCode = 1;

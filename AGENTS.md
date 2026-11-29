@@ -61,6 +61,7 @@ The proposal doc and `HANDOFF.md` are the source of truth, so any agent can cont
 ## Context Pointers (Read On Demand)
 
 - **System architecture / data pipeline** → `docs/architecture/overview.md`
+- **Private hosting of reportist-video on Cloudflare Pages + Access** → `docs/architecture/cloudflare-pages.md`
 - **TS / Python coding standards** → `docs/rules/coding-standards.md`
 - **Linter / typecheck / CI setup** → `docs/rules/lint-config.md`
 - **Issue triage (UI / bug / complex change)** → `.agents/skills/handle-issue/SKILL.md`

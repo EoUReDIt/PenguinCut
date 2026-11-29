@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Implemented (config + docs; dashboard steps are the owner's) |
 | Area | `reportist-video` (deployment) |
-| Proposal PR | this PR |
-| Implementation PR | — |
+| Proposal PR | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) |
+| Implementation PR | [#28](https://github.com/EoUReDIt/PenguinCut/pull/28) |
 | Depends on | 0002 (gateway URL config); 0011 (secret proxy) is recommended |
 
 ## Summary
@@ -55,8 +55,23 @@ Host the video app privately for free. Cloudflare Pages serves the static Vite b
 
 ## Decision
 
-_Pending._
+Accepted by the owner in chat on 2026-11-29 ("cycle through the PRs"). Agents have no Cloudflare access, so the repository side (steps 1, 2 and 5 of the plan) is implemented, and the dashboard steps (3 and 4) are written up as owner instructions in the guide.
 
 ## Implementation notes
 
-_Pending._
+- **Generated config.** `public/_redirects` and `public/_headers` are produced from `vercel.json` by `scripts/generate-pages-config.mjs` (`npm run pages:config`). `verify:highlights` fails when they drift, so `vercel.json` stays the single source.
+- **Not translated:**
+  - the host-based redirect for the upstream owner's old domain (Pages can't express it);
+  - `/studio → /studio.html` (Pages pretty URLs already do this);
+  - the external rewrites, which the Functions replace.
+- **The `/v1` Function.**
+  - The proxy logic lives in `src/services/pagesGatewayProxy.ts`, which uses Web APIs only, so the harness can test it with a fake `fetch`.
+  - `functions/v1/[[path]].ts` and `functions/health.ts` are thin wrappers, typechecked by the new `tsconfig.functions.json`, which is referenced from `tsconfig.json`.
+  - Without `GATEWAY_URL` it returns 503 instead of falling back to the upstream gateway, in line with 0002 and 0004.
+  - Only `/v1/*` and `/health` are forwarded, and path escapes are refused.
+  - The secret is added only when the caller sent no `Authorization`, so a self-hoster's own value wins.
+  - `cookie`, `cf-*` and the Access headers are stripped. The client IP goes in `x-forwarded-for`.
+  - `set-cookie` is not passed back. Responses stream through.
+- **Open questions:**
+  - Not deployed to Cloudflare: Access, the CPU-time limits on long streams, and the redirect behavior are unverified, and the checklist in `docs/architecture/cloudflare-pages.md` §5 is open.
+  - COOP/COEP: none set, the same as on Vercel, because the app doesn't use `SharedArrayBuffer`.
