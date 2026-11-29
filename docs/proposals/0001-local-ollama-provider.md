@@ -5,7 +5,7 @@
 | Status | Implemented |
 | Area | `reportist-video` |
 | Proposal PR | [#3](https://github.com/EoUReDIt/PenguinCut/pull/3) |
-| Implementation PR | IMPL_PR |
+| Implementation PR | [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) |
 | Depends on | — (pairs well with 0002) |
 
 ## Summary

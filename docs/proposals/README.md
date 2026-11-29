@@ -49,7 +49,7 @@ You start at **Doc** and skip PR, Proposal and Close:
 
 | # | Proposal | Area | Status | Proposal PR |
 |---|---|---|---|---|
-| 0001 | [Local Ollama provider](0001-local-ollama-provider.md) | video | Implemented | [#3](https://github.com/EoUReDIt/PenguinCut/pull/3) → IMPL_PR |
+| 0001 | [Local Ollama provider](0001-local-ollama-provider.md) | video | Implemented | [#3](https://github.com/EoUReDIt/PenguinCut/pull/3) → [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) |
 | 0002 | [Hosted gateway toggle & configurable endpoints](0002-hosted-gateway-toggle.md) | video, chat, game | Implemented | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) → [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) |
 | 0003 | [Direct API keys (BYOK without the upstream gateway)](0003-direct-api-keys.md) | video, gateway | Proposed | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) |
 | 0004 | [Hugging Face analyzer: keep, replace or remove](0004-hf-analyzer-research.md) | analyzer, video | Proposed (research) | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) |

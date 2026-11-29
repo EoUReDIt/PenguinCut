@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Local AI provider (Ollama)
-- **Proposal:** 0001 (accepted by owner in chat)   **PR / branch:** IMPL_PR `claude/impl-0001-ollama`
+- **Proposal:** 0001 (accepted by owner in chat)   **PR / branch:** [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) `claude/impl-0001-ollama`
 - **Service(s):** reportist-video
 - **What changed:**
   - new provider mode `local`: highlight analysis and subtitle refinement call the user's Ollama (`/v1/chat/completions`) directly, with fewer, smaller frames; no gateway, queue or secret;
