@@ -19,6 +19,17 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Shot-boundary snapping
+- **Proposal:** 0007 (accepted by owner in chat)   **PR / branch:** _pending_ `claude/impl-0007-shot-snapping`
+- **Service(s):** reportist-video
+- **What changed:**
+  - after the target-length fit, each cut's start and end are moved to a nearby scene change (within ±1.0 s) or a calm, low-motion moment (within ±0.5 s), measured locally by decoding tiny frames around each edge;
+  - quick-cut mode shifts a cut that straddles a scene change instead of trimming it;
+  - moves that would leave the clip, overlap another cut, make a cut shorter than 1.5 s or push the total outside the target ±5 % are undone;
+  - Settings → "Snap cuts to scene changes" (on by default, desktop only).
+- **Baseline changed:** yes, a new §2.11 (cut edges can move by up to 1.0 s after §2.3 / §2.10). With the toggle off, or on mobile, the behavior is unchanged.
+- **Verification:** `npm run typecheck` ✅; `npm run verify:highlights` ✅ (10 fixtures unchanged, snapping 8/8); real H.264 clip in headless Chromium: hard cuts found exactly ✅.
+
 ### 2026-11-29: Direct API keys (BYOK straight to the provider)
 - **Proposal:** 0003 (accepted by owner in chat)   **PR / branch:** [#21](https://github.com/EoUReDIt/PenguinCut/pull/21) `claude/impl-0003-direct-keys`
 - **Service(s):** reportist-video
@@ -99,7 +110,6 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 | # | Proposal | PR | Would change the baseline? |
 |---|---|---|---|
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
-| 0007 | Shot-boundary snapping | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) | 2.3 |
 | 0008 | Audio-aware cuts | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.3 |
 | 0009 | Adaptive frame sampling | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) | 2.1 |
 | 0010 | Cross-video budget | [#12](https://github.com/EoUReDIt/PenguinCut/pull/12) | 2.3 |

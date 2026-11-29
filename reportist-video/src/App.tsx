@@ -76,6 +76,14 @@ import {
   getStoredTargetLength,
   resolveTargetSeconds,
 } from './services/highlightPolicy.ts';
+import {
+  detectBoundaries,
+  getStoredSnapCuts,
+  isShotSnappingSupported,
+  measureEdgeSignal,
+  snapSegments,
+  type Boundaries,
+} from './services/shotBoundary.ts';
 import { AlertCircle } from 'lucide-react';
 import { useI18n } from './i18n/index.tsx';
 
@@ -1530,7 +1538,7 @@ export function App() {
 
       const analyzedSegments = updatedVideos.flatMap((v) => v.segments);
       // 제안 0006: 영상 전체 후처리 — 모든 컷의 합을 목표 길이(±5%)에 맞춘다.
-      const rawSegments = targetTotalSec
+      let rawSegments = targetTotalSec
         ? fitSegmentsToTarget(
             analyzedSegments,
             Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
@@ -1547,6 +1555,46 @@ export function App() {
             count: rawSegments.length,
           })
         );
+      }
+      // 제안 0007: 목표 길이 맞춤 뒤 컷 경계를 실제 장면 전환/차분한 지점에 맞춘다.
+      // (맞춤 전에 하면 맞춤 단계의 트리밍이 스냅을 다시 흐트러뜨린다) 실패해도 원래 컷을 쓴다.
+      if (rawSegments.length > 0 && getStoredSnapCuts() && isShotSnappingSupported()) {
+        setProgress((prev) => ({ ...prev, statusMessage: ui('컷 경계를 장면 전환에 맞추고 있어요...') }));
+        try {
+          const boundariesById: Record<string, Boundaries | undefined> = {};
+          for (const v of updatedVideos) {
+            const own = rawSegments.filter((s) => s.sourceVideoId === v.id);
+            if (own.length === 0 || !v.file) continue;
+            const edgeSignal = await measureEdgeSignal(
+              v.file,
+              own.flatMap((s) => [s.start, s.end]),
+              v.duration,
+              { signal }
+            );
+            if (edgeSignal) boundariesById[v.id] = detectBoundaries(edgeSignal);
+          }
+          const snapped = snapSegments(rawSegments, boundariesById, {
+            mode: highlightMode,
+            durationsById: Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+            targetTotalSec,
+          });
+          rawSegments = snapped.segments;
+          if (snapped.moves.length > 0) {
+            const hard = snapped.moves.filter((m) => m.kind === 'hard-cut').length;
+            const avg = snapped.moves.reduce((sum, m) => sum + Math.abs(m.to - m.from), 0) / snapped.moves.length;
+            console.debug('[shotBoundary] moves', snapped.moves);
+            addLog(
+              ui('🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)', {
+                count: snapped.moves.length,
+                hard,
+                avg: avg.toFixed(2),
+              })
+            );
+          }
+        } catch (snapErr) {
+          if (signal.aborted) throw snapErr;
+          console.warn('[shotBoundary] 스냅 생략', snapErr);
+        }
       }
       if (rawSegments.length === 0) {
         throw new Error(dict.logs.noClimaxFound);

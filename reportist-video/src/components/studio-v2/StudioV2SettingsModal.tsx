@@ -13,6 +13,7 @@ import {
 import { useI18n } from '../../i18n/index.tsx';
 import { CURRENT_APP_VERSION } from '../../data/appVersion.ts';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock.ts';
+import { getStoredSnapCuts, setStoredSnapCuts } from '../../services/shotBoundary.ts';
 import {
   formatDateByPattern,
   getStoredAutoSortByRecordedTime,
@@ -130,6 +131,7 @@ export const StudioV2SettingsModal = ({
   const [subtitleTone, setSubtitleTone] = useState<SubtitleTone>(getStoredSubtitleTone);
   const [targetLength, setTargetLength] = useState<TargetLength>(getStoredTargetLength);
   const [autoSort, setAutoSort] = useState<boolean>(getStoredAutoSortByRecordedTime);
+  const [snapCuts, setSnapCuts] = useState<boolean>(getStoredSnapCuts);
   const [showDate, setShowDate] = useState<boolean>(getStoredShowDate);
   const [showSubtitle, setShowSubtitle] = useState<boolean>(getStoredShowSubtitle);
   const [showTitle, setShowTitle] = useState<boolean>(showTitleProp);
@@ -150,6 +152,7 @@ export const StudioV2SettingsModal = ({
     setTargetLength(getStoredTargetLength());
     setSubtitleTone(getStoredSubtitleTone());
     setAutoSort(getStoredAutoSortByRecordedTime());
+    setSnapCuts(getStoredSnapCuts());
     setShowDate(getStoredShowDate());
     setShowSubtitle(getStoredShowSubtitle());
     setShowTitle(showTitlePropRef.current);
@@ -390,6 +393,26 @@ export const StudioV2SettingsModal = ({
                   const next = !autoSort;
                   setAutoSort(next);
                   setStoredAutoSortByRecordedTime(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('컷을 장면 전환에 맞추기')}</strong>
+                <span>{ui('컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={snapCuts}
+                data-testid="settings-snap-cuts"
+                aria-label={ui('컷을 장면 전환에 맞추기')}
+                onClick={() => {
+                  const next = !snapCuts;
+                  setSnapCuts(next);
+                  setStoredSnapCuts(next);
                   onChange?.();
                 }}
               />

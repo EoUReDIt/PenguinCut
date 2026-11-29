@@ -58,6 +58,16 @@ try {
     `\n${summary.fixtures} fixtures · violations ${summary.violations} · mean recall ${pct(summary.meanLabelRecall)} · mean |target err| ${pct(summary.meanAbsTargetError)}`
   );
 
+  // 제안 0007: 장면 전환 스냅 자체 검사 (합성 프레임, 결과 파일과 별개)
+  const { runSnapChecks } = await server.ssrLoadModule('/src/eval/snapEval.ts');
+  const snap = runSnapChecks();
+  const snapFailed = snap.filter((r) => !r.ok);
+  console.log(`\nshot-boundary snapping: ${snap.length - snapFailed.length}/${snap.length} checks ✓`);
+  for (const r of snapFailed) {
+    console.log(`    ✗ ${r.name}: got ${JSON.stringify(r.got)} expected ${JSON.stringify(r.expect)}${r.note ? ` (${r.note})` : ''}`);
+  }
+  if (snapFailed.length > 0) exitCode = 1;
+
   if (summary.violations > 0) {
     console.error('\n불변 조건 위반이 있습니다.');
     exitCode = 1;

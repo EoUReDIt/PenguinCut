@@ -940,5 +940,9 @@ export const uiEs: Record<string, string> = {
   "✅ {host} 에서 키를 확인했어요": "✅ Clave verificada con {host}",
   "⚠️ 키 확인 실패 ({error})": "⚠️ Falló la comprobación de la clave ({error})",
   "자체 AI 키 사용 중 · {provider} · {model} · {host} 에 직접 연결": "Usando tu propia clave de IA · {provider} · {model} · directo a {host}",
+  "컷 경계를 장면 전환에 맞추고 있어요...": "Alineando los bordes de los cortes con los cambios de escena...",
+  "🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)": "🎞️ Se alinearon {count} bordes de corte con cambios de escena ({hard} cortes duros, {avg} s de desplazamiento medio)",
+  "컷을 장면 전환에 맞추기": "Ajustar cortes a cambios de escena",
+  "컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).": "Mueve el inicio y el final de cada corte a un cambio de escena cercano o a un momento tranquilo. Se procesa solo en tu dispositivo (desactivado en móvil).",
 };
 

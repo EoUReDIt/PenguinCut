@@ -941,5 +941,9 @@ export const uiDe: Record<string, string> = {
   "✅ {host} 에서 키를 확인했어요": "✅ Schlüssel bei {host} bestätigt",
   "⚠️ 키 확인 실패 ({error})": "⚠️ Schlüsselprüfung fehlgeschlagen ({error})",
   "자체 AI 키 사용 중 · {provider} · {model} · {host} 에 직접 연결": "Eigener KI-Schlüssel · {provider} · {model} · direkt zu {host}",
+  "컷 경계를 장면 전환에 맞추고 있어요...": "Schnittgrenzen werden an Szenenwechsel angepasst...",
+  "🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)": "🎞️ {count} Schnittgrenzen an Szenenwechsel angepasst ({hard} harte Schnitte, im Mittel {avg} s verschoben)",
+  "컷을 장면 전환에 맞추기": "Schnitte an Szenenwechsel anpassen",
+  "컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).": "Verschiebt Anfang und Ende der Schnitte auf einen nahen Szenenwechsel oder einen ruhigen Moment. Läuft nur auf deinem Gerät (auf Mobilgeräten aus).",
 };
 

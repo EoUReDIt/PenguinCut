@@ -76,6 +76,15 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
   - at least 1 cut per video is always kept.
 - Intro, outro and bridges aren't counted in `T`.
 
+### 2.11 Shot-boundary snapping (`services/shotBoundary.ts`, since 0007)
+- Setting `penguincut_snap_cuts_v1`, **on by default**; skipped on mobile or without WebCodecs.
+- Runs after §2.10's fit, on the final cuts. Story mode:
+  - start → first frame after a hard cut within ±1.0 s, else a calm point within ±0.5 s;
+  - end → last frame before a hard cut, else a calm point.
+- Quick-cut mode: a cut that straddles a hard cut is shifted (same length), never trimmed.
+- Never: leaves the clip, overlaps another cut from the same video, makes a story cut < 1.5 s, or pushes the total outside `T ± 5 %` if it was inside.
+- Static footage produces no moves. Any decode error → the original cuts.
+
 ## 3. Grep checks
 
 Run from `reportist-video/src`. Each line should still match; if one doesn't, either the baseline changed on purpose (update this file) or it's a regression.
