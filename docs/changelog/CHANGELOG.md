@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Highlight eval harness (offline) + footage-cap fix
-- **Proposal:** 0005 (accepted by owner in chat)   **PR / branch:** IMPL_PR
+- **Proposal:** 0005 (accepted by owner in chat)   **PR / branch:** [#18](https://github.com/EoUReDIt/PenguinCut/pull/18)
 - **Service(s):** reportist-video
 - **What changed:**
   - `npm run verify:highlights` runs 10 fixtures (model response + labels) through the real `parseAndValidateSegments`, `allocateVideoBudgets` and `fitSegmentsToTarget`. It scores total, target error and label overlap, checks the invariants, and compares the output with `docs/changelog/eval/highlights-results.json`.

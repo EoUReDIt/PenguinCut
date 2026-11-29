@@ -53,7 +53,7 @@ You start at **Doc** and skip PR, Proposal and Close:
 | 0002 | [Hosted gateway toggle & configurable endpoints](0002-hosted-gateway-toggle.md) | video, chat, game | Proposed | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) |
 | 0003 | [Direct API keys (BYOK without the upstream gateway)](0003-direct-api-keys.md) | video, gateway | Proposed | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) |
 | 0004 | [Hugging Face analyzer: keep, replace or remove](0004-hf-analyzer-research.md) | analyzer, video | Proposed (research) | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) |
-| 0005 | [How the highlight cuts work (deep dive) + improvements](0005-highlight-pipeline-deep-dive.md) | video | Implemented (IMPL_PR) | [#7](https://github.com/EoUReDIt/PenguinCut/pull/7) |
+| 0005 | [How the highlight cuts work (deep dive) + improvements](0005-highlight-pipeline-deep-dive.md) | video | Implemented ([#18](https://github.com/EoUReDIt/PenguinCut/pull/18)) | [#7](https://github.com/EoUReDIt/PenguinCut/pull/7) |
 | 0006 | [Adjustable video length (30 s – 3 min)](0006-adjustable-video-length.md) | video | Implemented ([#17](https://github.com/EoUReDIt/PenguinCut/pull/17)) | [#8](https://github.com/EoUReDIt/PenguinCut/pull/8) |
 | 0007 | [Shot-boundary snapping](0007-shot-boundary-snapping.md) | video | Proposed | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) |
 | 0008 | [Audio-aware cut points & beat sync](0008-audio-aware-cuts.md) | video | Proposed | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) |

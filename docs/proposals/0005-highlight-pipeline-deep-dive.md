@@ -5,7 +5,7 @@
 | Status | Implemented (eval harness, offline part) |
 | Area | `reportist-video` |
 | Proposal PR | this PR |
-| Implementation PR | IMPL_PR |
+| Implementation PR | [#18](https://github.com/EoUReDIt/PenguinCut/pull/18) |
 | Depends on | — (0006–0010 build on it) |
 
 ## Summary
