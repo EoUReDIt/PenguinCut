@@ -5,7 +5,7 @@
 | Status | Implemented |
 | Area | `reportist-video` |
 | Proposal PR | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) |
-| Implementation PR | _pending_ (branch `claude/impl-0007-shot-snapping`) |
+| Implementation PR | [#22](https://github.com/EoUReDIt/PenguinCut/pull/22) |
 | Depends on | — (improves 0006) |
 
 ## Summary

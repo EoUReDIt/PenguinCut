@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Shot-boundary snapping
-- **Proposal:** 0007 (accepted by owner in chat)   **PR / branch:** _pending_ `claude/impl-0007-shot-snapping`
+- **Proposal:** 0007 (accepted by owner in chat)   **PR / branch:** [#22](https://github.com/EoUReDIt/PenguinCut/pull/22) `claude/impl-0007-shot-snapping`
 - **Service(s):** reportist-video
 - **What changed:**
   - after the target-length fit, each cut's start and end are moved to a nearby scene change (within ±1.0 s) or a calm, low-motion moment (within ±0.5 s), measured locally by decoding tiny frames around each edge;

@@ -19,7 +19,7 @@ _Last updated: 2026-11-29._
 - **0001 local Ollama implemented**: [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) on `claude/impl-0001-ollama`, stacked on 0002. Provider mode `local` (`localAiClient.ts`); local routing runs before the hosted assert, so it works with hosting off. Not tested against a real Ollama.
 - **0003 direct API keys implemented**: [#21](https://github.com/EoUReDIt/PenguinCut/pull/21) on `claude/impl-0003-direct-keys`, stacked on 0001. `directProviderClient.ts`; the direct block runs before the hosted assert in `gatewayClient` (like local mode). Not tested against real providers (CORS unverified).
 
-- **0007 shot-boundary snapping implemented**: _pending PR_ on `claude/impl-0007-shot-snapping`, stacked on 0003. `shotBoundary.ts` runs after `fitSegmentsToTarget` in `App.tsx`; snap checks live in `src/eval/snapEval.ts` and run with `verify:highlights`.
+- **0007 shot-boundary snapping implemented**: [#22](https://github.com/EoUReDIt/PenguinCut/pull/22) on `claude/impl-0007-shot-snapping`, stacked on 0003. `shotBoundary.ts` runs after `fitSegmentsToTarget` in `App.tsx`; snap checks live in `src/eval/snapEval.ts` and run with `verify:highlights`.
 
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
