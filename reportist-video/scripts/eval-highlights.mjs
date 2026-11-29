@@ -98,6 +98,19 @@ try {
   }
   if (selectionFailed.length > 0) exitCode = 1;
 
+  // 제안 0011: 게이트웨이 시크릿이 클라이언트 코드에 없는지
+  const { runSecurityChecks } = await server.ssrLoadModule('/src/eval/securityEval.ts');
+  const securitySources = Object.fromEntries(
+    ['src/services/gatewayClient.ts', 'src/services/subtitleRefineService.ts', 'src/services/animalChatService.ts'].map(
+      (f) => [f, fs.readFileSync(path.join(root, f), 'utf8')]
+    )
+  );
+  const security = runSecurityChecks(securitySources);
+  const securityFailed = security.filter((r) => !r.ok);
+  console.log(`gateway secret: ${security.length - securityFailed.length}/${security.length} checks ✓`);
+  for (const r of securityFailed) console.log(`    ✗ ${r.name}${r.got !== undefined ? `: got ${JSON.stringify(r.got)}` : ''}`);
+  if (securityFailed.length > 0) exitCode = 1;
+
   if (summary.violations > 0) {
     console.error('\n불변 조건 위반이 있습니다.');
     exitCode = 1;

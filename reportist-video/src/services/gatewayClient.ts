@@ -51,17 +51,17 @@ import {
 export const DEFAULT_GATEWAY_URL = getGatewayUrl();
 
 /**
- * 공용 무료 게이트웨이 시크릿.
- *
- * 주의: 이 값은 클라이언트 번들에 포함되므로 브라우저에서 추출할 수 있다.
- * 배포 시 VITE_GATEWAY_SECRET으로 자체 게이트웨이 시크릿을 주입해 교체할 수 있다.
- * 근본적인 해결은 서버 프록시(/v1 리라이트에서 시크릿 주입) + 게이트웨이侧
- * Origin/Turnstile·레이트 리밋 제한이며, 스트리밍 분석이 30초 이상 걸려
- * 에지 함수_timeout 제한에 걸릴 수 있어 현재는 문서화된 후속 과제로 남긴다.
+ * 제안 0011: 브라우저 번들에는 게이트웨이 시크릿을 넣지 않는다.
+ * 공용 게이트웨이는 허용된 Origin(GATEWAY_ALLOWED_ORIGINS) + IP당 한도로 브라우저 요청을 받는다.
+ * 자체 게이트웨이를 쓰는 사람은 설정 화면에 시크릿을 직접 넣을 수 있다 (그 브라우저에만 저장).
  */
-export const DEFAULT_GATEWAY_SECRET =
-  (import.meta.env.VITE_GATEWAY_SECRET as string | undefined)?.trim() ||
-  '377d4fa71b90fdbbd6eab6765f3050598de8c259ed86e615c9b18ae4ed63e8bd';
+export const DEFAULT_GATEWAY_SECRET = '';
+
+/** 시크릿이 있을 때만 Authorization 헤더를 붙인다 */
+export function gatewayAuthHeaders(secret: string | undefined): Record<string, string> {
+  const s = secret?.trim();
+  return s ? { Authorization: `Bearer ${s}` } : {};
+}
 
 export const DEFAULT_CONFIG: GatewayConfig = {
   // 설정 화면에서 바꾼 게이트웨이 URL이 새로고침 없이 반영되도록 매번 읽는다.
@@ -250,7 +250,7 @@ export async function fetchVideoCapableModels(config: GatewayConfig = DEFAULT_CO
         const url = `${config.baseUrl.replace(/\/+$/, '')}/v1/models`;
         const res = await fetch(url, {
           headers: {
-            Authorization: `Bearer ${config.gatewaySecret}`,
+            ...gatewayAuthHeaders(config.gatewaySecret),
           },
         });
 
@@ -454,7 +454,7 @@ async function requestAnalysisStream(
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-        Authorization: `Bearer ${config.gatewaySecret}`,
+        ...gatewayAuthHeaders(config.gatewaySecret),
         ...customHeaders,
       },
       body: JSON.stringify({ ...requestBody, stream: true }),
@@ -624,7 +624,7 @@ async function requestAnalysisNonStreaming(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.gatewaySecret}`,
+        ...gatewayAuthHeaders(config.gatewaySecret),
         ...customHeaders,
       },
       body: JSON.stringify({ ...requestBody, stream: false }),

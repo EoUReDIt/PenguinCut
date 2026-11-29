@@ -6,8 +6,14 @@ import type { DecisionModelId, DecisionsApiResponse } from '../types/game.ts';
 const UPSTREAM_GATEWAY_URL = 'https://seedtick-ai-gateway.vercel.app';
 export const DEFAULT_GATEWAY_URL =
   (import.meta.env.VITE_GATEWAY_URL as string | undefined)?.trim().replace(/\/+$/, '') || UPSTREAM_GATEWAY_URL;
-export const DEFAULT_GATEWAY_SECRET =
-  '377d4fa71b90fdbbd6eab6765f3050598de8c259ed86e615c9b18ae4ed63e8bd';
+// 제안 0011: 번들에 시크릿을 넣지 않는다. 공용 게이트웨이는 허용 Origin + IP당 한도로 받는다.
+// 자체 게이트웨이를 쓰면 설정에서 시크릿을 직접 넣는다 (이 브라우저에만 저장).
+export const DEFAULT_GATEWAY_SECRET = '';
+
+export function gatewayAuthHeaders(secret: string | undefined): Record<string, string> {
+  const s = secret?.trim();
+  return s ? { Authorization: `Bearer ${s}` } : {};
+}
 
 const STORAGE_KEY_GATEWAY_CONFIG = 'reportist_game_gateway_config';
 
@@ -138,7 +144,7 @@ export async function queryDecision(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.gatewaySecret}`,
+        ...gatewayAuthHeaders(cfg.gatewaySecret),
         'HTTP-Referer': 'https://game.reportist.kr',
         'X-Title': 'Reportist Game',
       },

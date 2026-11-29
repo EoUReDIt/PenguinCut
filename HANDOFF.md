@@ -25,9 +25,14 @@ _Last updated: 2026-11-29._
 
 - **0010 cross-video selection implemented**: [#25](https://github.com/EoUReDIt/PenguinCut/pull/25) on `claude/impl-0010-cross-video`, stacked on 0009. `highlightSelection.ts` (`selectGlobal` runs before `fitSegmentsToTarget` in `App.tsx`); unused cuts live in `FinalVideoResult.unusedSegments`, not on the timeline. Checks in `src/eval/selectionEval.ts`. Not tested against a live model.
 
+- **0011 gateway secret removal implemented**: [#26](https://github.com/EoUReDIt/PenguinCut/pull/26) on `claude/impl-0011-secrets`, stacked on 0010.
+  - Clients send `Authorization` only via `gatewayAuthHeaders()`; there are no default secrets.
+  - The gateway auth hook is now scoped. It had never run before, so **the gateway's auth is new behavior: deploy it with `GATEWAY_ALLOWED_ORIGINS` set, or browsers get 401.**
+  - The owner must rotate the old secret.
+
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
-- Next: 0011 on top of `claude/impl-0010-cross-video`, then 0004 → 0012. 0011 needs the owner to rotate the gateway secret; 0012 needs Cloudflare access.
+- Next: 0004 on top of `claude/impl-0011-secrets`, then 0012 (needs Cloudflare access).
 - Suggested order once accepted:
   1. 0011 (security);
   2. 0002 → 0001 / 0003 (AI backend choice);
@@ -36,7 +41,8 @@ _Last updated: 2026-11-29._
 ### Gotchas
 - Pushing or merging to `main` **auto-deploys** (Vercel + Hugging Face). Leave work on branches.
 - The video app calls the **upstream owner's** gateway (the `vercel.json` `/v1` rewrite) and HF Space by default (see 0002).
-- Client bundles contain a hard-coded gateway secret (see 0011). Never copy secret values into docs, commits or PRs.
+- The old gateway secret is still in git history (removed from the code in 0011). Never copy secret values into docs, commits or PRs.
+- Elysia 1.x hooks on a plugin are **local** by default. Use `{ as: 'scoped' }` (or `'global'`) when a plugin must guard the parent app's routes.
 - Pure functions in `reportist-video` that import `gatewayClient.ts` need `import.meta.env`, so plain `node` can't run them. Load them through Vite SSR (`createServer` + `ssrLoadModule`); 0005's harness does this.
 - `reportist-chat` and `reportist-game` have no `node_modules` in a fresh clone and use `bun.lock`: run `bun install --frozen-lockfile` before their checks.
 - AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.

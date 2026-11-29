@@ -59,5 +59,5 @@ You start at **Doc** and skip PR, Proposal and Close:
 | 0008 | [Audio-aware cut points & beat sync](0008-audio-aware-cuts.md) | video | Implemented (beat sync deferred) | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) → [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) |
 | 0009 | [Adaptive two-pass frame sampling](0009-adaptive-frame-sampling.md) | video | Implemented | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) → [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) |
 | 0010 | [Cross-video highlight budget](0010-cross-video-budget.md) | video | Implemented | [#12](https://github.com/EoUReDIt/PenguinCut/pull/12) → [#25](https://github.com/EoUReDIt/PenguinCut/pull/25) |
-| 0011 | [Remove gateway secrets from client bundles](0011-remove-client-gateway-secrets.md) | video, chat, game, gateway | Proposed | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) |
+| 0011 | [Remove gateway secrets from client bundles](0011-remove-client-gateway-secrets.md) | video, chat, game, gateway | Implemented | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) → [#26](https://github.com/EoUReDIt/PenguinCut/pull/26) |
 | 0012 | [Private hosting on Cloudflare Pages + Access](0012-cloudflare-private-hosting.md) | video | Proposed | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) |

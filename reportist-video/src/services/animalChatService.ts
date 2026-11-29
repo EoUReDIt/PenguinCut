@@ -4,7 +4,7 @@ import {
   ANIMAL_PERSONAS,
   type AnimalSpecies,
 } from '../components/studio-v2/penguin-stage/species.ts';
-import { DEFAULT_CONFIG } from './gatewayClient.ts';
+import { DEFAULT_CONFIG, gatewayAuthHeaders } from './gatewayClient.ts';
 import { assertHostedGatewayEnabled } from './endpointConfig.ts';
 
 /** 말풍선에 들어갈 내용. 전체 텍스트이며 화면에서는 잘려 보일 수 있다. */
@@ -360,7 +360,7 @@ export async function requestDiscussionBriefing(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${DEFAULT_CONFIG.gatewaySecret}`,
+          ...gatewayAuthHeaders(DEFAULT_CONFIG.gatewaySecret),
         },
         body: JSON.stringify({ topic, context, keyword }),
         signal: controller,
@@ -493,7 +493,7 @@ export async function requestAnimalLine(params: {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${DEFAULT_CONFIG.gatewaySecret}`,
+        ...gatewayAuthHeaders(DEFAULT_CONFIG.gatewaySecret),
         // 게이트웨이 폴백도 텍스트 전용 모델로 제한한다.
         'X-Text-Only-Models': '1',
       },

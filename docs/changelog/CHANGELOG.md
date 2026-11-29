@@ -19,6 +19,19 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Gateway secret removed from client bundles; gateway auth actually enforced
+- **Proposal:** 0011 (accepted by owner in chat)   **PR / branch:** [#26](https://github.com/EoUReDIt/PenguinCut/pull/26) `claude/impl-0011-secrets`
+- **Service(s):** reportist-ai-gateway, reportist-video, reportist-game, reportist-chat
+- **What changed:**
+  - video, game and chat no longer ship a gateway secret; `Authorization` is sent only when a self-hoster enters one;
+  - the gateway accepts secret-less browser calls from `GATEWAY_ALLOWED_ORIGINS` with a per-IP limit (`GATEWAY_ORIGIN_RATE_LIMIT`, default 20/min; over it → 429);
+  - fixed a pre-existing bug: the auth hook was local to its plugin and never ran, so the gateway did not check the secret at all;
+  - an empty Bearer no longer matches an empty server secret;
+  - the pre-commit hook and `verify:highlights` block secret literals in client code.
+- **Baseline changed:** yes, §2.9 (the "client bundle contains a hard-coded secret" line → no secret in bundles, plus gateway auth rules).
+- **Owner actions:** rotate the old secret; set `GATEWAY_ALLOWED_ORIGINS` on the gateway and deploy it before the front-ends.
+- **Verification:** gateway `bun run typecheck` ✅, `bun test` ✅ (159 pass), biome ✅ on changed files; video `npm run typecheck` ✅, `npm run verify:highlights` ✅ (adds gateway secret 7/7); game `npm run typecheck` ✅; chat `npm run lint` ✅ (pre-existing warnings only), `npm run typecheck` ✅; `vite build` of all three: 0 occurrences of the old secret. Not tested on a live Vercel deployment.
+
 ### 2026-11-29: Cross-video highlight selection
 - **Proposal:** 0010 (accepted by owner in chat)   **PR / branch:** [#25](https://github.com/EoUReDIt/PenguinCut/pull/25) `claude/impl-0010-cross-video`
 - **Service(s):** reportist-video
@@ -145,5 +158,4 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 |---|---|---|---|
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0008b | Beat sync + loudness hint (deferred from 0008) | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.5 |
-| 0011 | Remove client-side secrets | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) | 2.9 |
 | 0012 | Cloudflare hosting | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) | 2.9 (rewrite) |

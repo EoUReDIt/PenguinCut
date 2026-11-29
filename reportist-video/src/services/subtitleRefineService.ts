@@ -1,7 +1,7 @@
 // src/services/subtitleRefineService.ts - 전체 맥락 기반 자막 브이로그화 및 톤앤매너 정제 서비스
 import type { GatewayConfig } from '../types/gateway.ts';
 import type { HighlightMode, HighlightSegment, SubtitleTone } from '../types/video.ts';
-import { DEFAULT_CONFIG, FALLBACK_VIDEO_MODELS } from './gatewayClient.ts';
+import { DEFAULT_CONFIG, FALLBACK_VIDEO_MODELS, gatewayAuthHeaders } from './gatewayClient.ts';
 import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts';
 import { isHostedGatewayEnabled } from './endpointConfig.ts';
 import { getLocalChatCompletionsUrl, getStoredLocalAiConfig, isLocalAiActive } from './localAiClient.ts';
@@ -348,7 +348,7 @@ export async function refineSubtitlesWithContext({
   const customHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     // 로컬 Ollama에는 게이트웨이 시크릿을 보내지 않는다.
-    Authorization: useLocal ? 'Bearer ollama' : `Bearer ${config.gatewaySecret}`,
+    ...(useLocal ? { Authorization: 'Bearer ollama' } : gatewayAuthHeaders(config.gatewaySecret)),
   };
   if (hasUserKey && activeUserKeyConfig) {
     customHeaders['X-User-Api-Key'] = activeUserKeyConfig.apiKey.trim();
