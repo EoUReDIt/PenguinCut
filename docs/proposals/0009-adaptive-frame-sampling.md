@@ -5,7 +5,7 @@
 | Status | Implemented |
 | Area | `reportist-video` |
 | Proposal PR | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) |
-| Implementation PR | `claude/impl-0009-two-pass` |
+| Implementation PR | [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) |
 | Depends on | — (needed for good results with 0006 on long clips) |
 
 ## Summary

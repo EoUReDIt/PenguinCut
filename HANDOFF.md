@@ -21,7 +21,7 @@ _Last updated: 2026-11-29._
 
 - **0007 shot-boundary snapping implemented**: [#22](https://github.com/EoUReDIt/PenguinCut/pull/22) on `claude/impl-0007-shot-snapping`, stacked on 0003. `shotBoundary.ts` runs after `fitSegmentsToTarget` in `App.tsx`; snap checks live in `src/eval/snapEval.ts` and run with `verify:highlights`.
 - **0008 audio-aware cuts implemented** (speech-safe edges only): [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) on `claude/impl-0008-audio-cuts`, stacked on 0007. `audioCutAnalysis.ts` runs after the 0007 snap; checks in `src/eval/speechEval.ts`. Beat sync + loudness-to-model are deferred (listed as 0008b in the CHANGELOG Proposed table).
-- **0009 two-pass sampling implemented**: `claude/impl-0009-two-pass`, stacked on 0008. Pure helpers in `twoPassSampling.ts`; `gatewayClient.analyzeVideoHighlights` runs the scan through the shared `runPrompt()` transport. Checks in `src/eval/twoPassEval.ts` (they stub `fetch` with a dummy direct key). Not tested against a live model.
+- **0009 two-pass sampling implemented**: [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) on `claude/impl-0009-two-pass`, stacked on 0008. Pure helpers in `twoPassSampling.ts`; `gatewayClient.analyzeVideoHighlights` runs the scan through the shared `runPrompt()` transport. Checks in `src/eval/twoPassEval.ts` (they stub `fetch` with a dummy direct key). Not tested against a live model.
 
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.

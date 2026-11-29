@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Two-pass frame sampling for long clips
-- **Proposal:** 0009 (accepted by owner in chat)   **PR / branch:** `claude/impl-0009-two-pass`
+- **Proposal:** 0009 (accepted by owner in chat)   **PR / branch:** [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) `claude/impl-0009-two-pass`
 - **Service(s):** reportist-video
 - **What changed:**
   - story clips longer than 60 s are first scanned with 12–32 small frames (384 px) spread over the whole timeline, and the model picks the 3–6 most promising regions;
