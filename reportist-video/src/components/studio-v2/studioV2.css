@@ -3208,3 +3208,11 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* 제안 0002: 설정 > AI > AI 백엔드 소제목 */
+.sv2-settings-subhead {
+  margin: 14px 0 2px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sv2-text-2);
+}

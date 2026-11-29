@@ -53,6 +53,7 @@ import {
   type AnimalSpecies,
 } from './penguin-stage/species.ts';
 import { Tooltip } from '../ui/Tooltip.tsx';
+import { AiBackendSettings } from './AiBackendSettings.tsx';
 
 // 무거운 콘텐츠는 해당 섹션을 처음 열 때만 로드한다.
 const PatchNotesContent = lazy(() =>
@@ -393,6 +394,9 @@ export const StudioV2SettingsModal = ({
                 }}
               />
             </div>
+
+            <h4 className="sv2-settings-subhead">{ui('AI 백엔드')}</h4>
+            <AiBackendSettings onChange={onChange} />
           </section>
 
           <section className="sv2-settings-section" hidden={activeSection !== 'subtitle'}>

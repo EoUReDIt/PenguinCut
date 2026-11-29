@@ -19,6 +19,18 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Hosted gateway toggle & configurable endpoints
+- **Proposal:** 0002 (accepted by owner in chat)   **PR / branch:** `claude/impl-0002-gateway-toggle`
+- **Service(s):** reportist-video, reportist-chat, reportist-game
+- **What changed:**
+  - new `endpointConfig.ts`: gateway/queue URL and on/off from runtime settings → `VITE_*` → built-in default;
+  - Settings → AI analysis → "AI backend": hosted switch, gateway URL + connection test, queue switch + URL, current-route line;
+  - hosted OFF: no gateway or queue requests at all; cuts from the local fallback, rule-based subtitles, local chat lines;
+  - chat and game read `VITE_GATEWAY_URL`;
+  - `.env.example` and `docs/architecture/deployment.md` document the variables.
+- **Baseline changed:** no with defaults (§2.9 routing is identical while hosted is on and no override is set). Only a user who turns hosting off or sets a URL gets different routing.
+- **Verification:** video `npm run typecheck` ✅ + `npm run verify:highlights` ✅; chat `npm run lint && npm run typecheck` ✅; game `npm run typecheck` ✅; headless settings render check ✅.
+
 ### 2026-11-29: Highlight eval harness (offline) + footage-cap fix
 - **Proposal:** 0005 (accepted by owner in chat)   **PR / branch:** [#18](https://github.com/EoUReDIt/PenguinCut/pull/18)
 - **Service(s):** reportist-video
@@ -66,7 +78,6 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 | # | Proposal | PR | Would change the baseline? |
 |---|---|---|---|
 | 0001 | Local Ollama provider | [#3](https://github.com/EoUReDIt/PenguinCut/pull/3) | 2.9 (routing) |
-| 0002 | Hosted gateway toggle & configurable endpoints | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) | 2.9 |
 | 0003 | Direct API keys | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) | 2.9 |
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0007 | Shot-boundary snapping | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) | 2.3 |

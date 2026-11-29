@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Implemented |
 | Area | `reportist-video` (also `reportist-chat`, `reportist-game`) |
-| Proposal PR | this PR |
-| Implementation PR | — |
+| Proposal PR | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) |
+| Implementation PR | _to be linked_ |
 | Depends on | — (0001 and 0003 provide the "off" alternatives) |
 
 ## Summary
@@ -67,8 +67,33 @@ Make the hosted (Vercel) gateway an explicit **on/off switch** with a configurab
 
 ## Decision
 
-_Pending._
+Accepted by the owner on 2026-11-29 ("cycle through the PRs").
+
+- **Keep the upstream defaults** (`VITE_HOSTED_GATEWAY_ENABLED=true`, same-origin `/v1`, upstream HF queue), so the live deployment doesn't change. Forks are told in `docs/architecture/deployment.md` to point at their own gateway or turn hosting off.
+- **Vercel:** recommend editing the `/v1` rewrite destination (same-origin, no CORS). An absolute `VITE_GATEWAY_URL` plus gateway CORS is the alternative, and the only option on Coolify/static hosts.
+- **Hosted OFF before 0001/0003 exist:** analysis does not fail. It uses the existing network-free `smart-local-fallback` cuts, logs why, and the settings block says how to get AI analysis back. Subtitles use the rule-based cleaner; the penguin-stage chat uses its local lines.
 
 ## Implementation notes
 
-_Pending._
+- **`src/services/endpointConfig.ts`** (new): override (localStorage `reportist_endpoints_v1`) → `VITE_*` → built-in default.
+  - `isHostedGatewayEnabled()`, `getGatewayUrl()`, `isAnalyzerQueueEnabled()` (always false when hosted is off), `getAnalyzerQueueUrl()`;
+  - `assertHostedGatewayEnabled()` throws `HostedGatewayDisabledError`;
+  - `testGatewayUrl(url)`: `GET {url}/v1/models` without the secret; 401/403 count as reachable.
+- **Wiring:**
+  - `gatewayClient.ts`: `DEFAULT_CONFIG.baseUrl` is a getter, so a URL change applies without reload. `analyzeVideoHighlights` asserts before both the queue and the gateway (the `smart-local-fallback` path runs first and is untouched). `fetchVideoCapableModels` skips the gateway and returns the fallback list.
+  - `analyzerQueueService.ts`: default `baseUrl` params read `getAnalyzerQueueUrl()`; `isAnalyzerQueueEnabled` is re-exported from `endpointConfig`.
+  - `subtitleRefineService.ts`: hosted off → rule-based subtitles, no request.
+  - `animalChatService.ts`: the three gateway calls assert inside their `try`, so they drop to the existing local fallbacks.
+  - `App.tsx`: hosted off → one attempt per video (no retry delay), then the existing local fallback with a dedicated log line.
+- **UI:** `AiBackendSettings.tsx` under Settings → AI analysis → "AI backend": hosted switch, gateway URL + "Test connection", queue switch + URL, and a "Current route" line. 17 new strings in all 6 locales.
+- **Chat / game:** `DEFAULT_GATEWAY_URL` = `VITE_GATEWAY_URL` or the upstream URL.
+- **Docs:** `reportist-video/.env.example`, `docs/architecture/deployment.md` (the Coolify guide from PR #1 is not in this branch stack; add the same table there when #1 merges).
+- **Not done:**
+  - BYOK still goes through the gateway (`X-User-*` headers), so it is also off when hosted is off. 0003 adds a truly direct path.
+  - The "setup prompt" is the settings note plus the log line, not a modal; revisit once 0001/0003 add real alternatives.
+- **Verification:**
+  - video: `npm run typecheck` ✅, `npm run verify:highlights` ✅ (unchanged);
+  - chat: `npm run lint && npm run typecheck` ✅ (pre-existing warnings only);
+  - game: `npm run typecheck` ✅;
+  - headless Chromium with external requests blocked: the settings block renders in both states, the switch persists to `reportist_endpoints_v1`, no page errors.
+  - Not done: a full analysis run in a browser with DevTools open.

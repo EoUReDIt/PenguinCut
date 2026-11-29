@@ -2,10 +2,13 @@
 // 자체 인메모리 큐 & 워커 (reportist-analyzer) 연동 클라이언트
 
 import type { ExtractedFrame } from '../types/video.ts';
+import { getAnalyzerQueueUrl, getDefaultAnalyzerQueueUrl } from './endpointConfig.ts';
 
-export const DEFAULT_ANALYZER_QUEUE_URL =
-  (import.meta.env.VITE_ANALYZER_QUEUE_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'https://younginpiniti-coin-bridge.hf.space';
+// 제안 0002: URL·사용 여부는 endpointConfig가 관리한다 (런타임 설정 > 빌드 env > 내장 기본값).
+export { isAnalyzerQueueEnabled } from './endpointConfig.ts';
+
+/** 빌드 기본 대기열 URL (호환용). 실제 호출은 getAnalyzerQueueUrl()을 읽는다. */
+export const DEFAULT_ANALYZER_QUEUE_URL = getDefaultAnalyzerQueueUrl();
 
 export type AnalyzerQueueJobStatus =
   | 'queued'
@@ -91,16 +94,6 @@ const STATUS_TIMEOUT_MS = 15_000;
 // 워커가 AI 슬롯 재시도 루프에 빠져도 클라이언트가 무한 대기(99% 정지)하지 않도록 처리 시간 상한을 둔다.
 const MAX_PROCESSING_MS = 240_000;
 
-/**
- * 환경 변수로 대기열 사용 여부를 제어합니다. 기본값은 사용입니다.
- * (VITE_ANALYZER_QUEUE_ENABLED=false 로 두면 기존 게이트웨이 직접 호출로 동작)
- */
-export function isAnalyzerQueueEnabled(): boolean {
-  const raw = import.meta.env.VITE_ANALYZER_QUEUE_ENABLED as string | undefined;
-  if (raw === undefined) return true;
-  return !['false', '0', 'off', 'no'].includes(raw.trim().toLowerCase());
-}
-
 function createAbortError(message = 'Analysis aborted by user'): DOMException {
   return new DOMException(message, 'AbortError');
 }
@@ -161,7 +154,7 @@ export async function enqueueVideoToAnalyzerQueue({
   prompt,
   reasoningEffort,
   priority = 10,
-  baseUrl = DEFAULT_ANALYZER_QUEUE_URL,
+  baseUrl = getAnalyzerQueueUrl(),
   signal,
 }: EnqueueVideoParams): Promise<QueueJobStatusResponse> {
   const url = `${baseUrl}/api/queue/video/analyze`;
@@ -204,7 +197,7 @@ export async function enqueueVideoToAnalyzerQueue({
  */
 export async function pollVideoAnalysisFromQueue({
   jobId,
-  baseUrl = DEFAULT_ANALYZER_QUEUE_URL,
+  baseUrl = getAnalyzerQueueUrl(),
   pollIntervalMs = 2000,
   signal,
   maxProcessingMs = MAX_PROCESSING_MS,
@@ -285,7 +278,7 @@ export async function pollVideoAnalysisFromQueue({
  */
 export async function cancelVideoAnalysisJob(
   jobId: string,
-  baseUrl = DEFAULT_ANALYZER_QUEUE_URL
+  baseUrl = getAnalyzerQueueUrl()
 ): Promise<boolean> {
   try {
     const res = await fetchWithTimeout(

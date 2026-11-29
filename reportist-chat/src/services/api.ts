@@ -8,7 +8,10 @@ import type {
   ReasoningEffortOption,
 } from '../types/chat.ts';
 
-export const DEFAULT_GATEWAY_URL = 'https://seedtick-ai-gateway.vercel.app';
+// 제안 0002: 포크·자체 배포는 VITE_GATEWAY_URL로 게이트웨이를 바꾼다 (미설정 시 업스트림 기본값).
+const UPSTREAM_GATEWAY_URL = 'https://seedtick-ai-gateway.vercel.app';
+export const DEFAULT_GATEWAY_URL =
+  (import.meta.env.VITE_GATEWAY_URL as string | undefined)?.trim().replace(/\/+$/, '') || UPSTREAM_GATEWAY_URL;
 
 // URL 정규화: 프로토콜 누락(예: seedtick-ai-gateway.vercel.app), 잘못된 호스트 결합, 후행 슬래시 등 자동 보정
 export function normalizeBaseUrl(rawUrl?: string): string {

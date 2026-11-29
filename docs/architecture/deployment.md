@@ -107,6 +107,23 @@ Region: ap-northeast-1 (Tokyo)
 
 ---
 
+## reportist-video / chat / game → AI endpoints (proposal 0002)
+
+By default the web apps call the **upstream owner's** gateway and queue. A fork should point them at its own deployment or turn the hosted gateway off.
+
+| Variable | App | Default | Meaning |
+|---|---|---|---|
+| `VITE_HOSTED_GATEWAY_ENABLED` | video | `true` | `false` = never call the gateway or queue; cuts come from local rules (or 0001/0003 once implemented) |
+| `VITE_GATEWAY_URL` | video, chat, game | video: `''` (same-origin `/v1`); chat/game: upstream gateway | Absolute gateway URL |
+| `VITE_ANALYZER_QUEUE_ENABLED` | video | `true` | Use the `reportist-analyzer` queue |
+| `VITE_ANALYZER_QUEUE_URL` | video | upstream HF Space | Queue URL |
+
+- Users can override all four at runtime in **Settings → AI analysis → AI backend** (stored in localStorage `reportist_endpoints_v1`).
+- **Vercel:** `vercel.json` rewrites can't read env vars, and JSON has no comments. A fork either edits the `/v1` rewrite `destination` in `reportist-video/vercel.json` to its own gateway (recommended: same-origin, no CORS) or sets an absolute `VITE_GATEWAY_URL` and allows the app's origin in the gateway's CORS.
+- **Coolify / Docker / static hosts:** there is no rewrite, so set an absolute `VITE_GATEWAY_URL` (build-time) and allow the origin in the gateway's CORS, or proxy `/v1` in the reverse proxy.
+
+---
+
 ## 배포 순서
 
 1. `reportist-ai-gateway` Vercel 배포 → URL 확보

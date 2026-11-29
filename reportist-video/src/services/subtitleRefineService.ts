@@ -3,6 +3,7 @@ import type { GatewayConfig } from '../types/gateway.ts';
 import type { HighlightMode, HighlightSegment, SubtitleTone } from '../types/video.ts';
 import { DEFAULT_CONFIG, FALLBACK_VIDEO_MODELS } from './gatewayClient.ts';
 import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts';
+import { isHostedGatewayEnabled } from './endpointConfig.ts';
 
 export const SUBTITLE_TONE_STORAGE_KEY = 'reportist_video_subtitle_tone';
 export const DEFAULT_SUBTITLE_TONE: SubtitleTone = 'vlog';
@@ -315,6 +316,13 @@ export async function refineSubtitlesWithContext({
 }: RefineSubtitlesParams): Promise<Record<string, string>> {
   if (!segments || segments.length === 0) {
     return {};
+  }
+
+  // 제안 0002: 호스팅 게이트웨이 OFF면 네트워크 없이 룰 기반 자막으로 끝낸다.
+  if (!isHostedGatewayEnabled()) {
+    return Object.fromEntries(
+      segments.map((seg) => [seg.id, cleanSubtitleRuleBased(seg.subtitleTitle || seg.reason || '', tone, locale)])
+    );
   }
 
   const isQuickCut = highlightMode === 'quick-cut';

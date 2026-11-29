@@ -10,18 +10,21 @@ import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts'
 import { getTargetSegmentPolicy } from './highlightPolicy.ts';
 import {
   enqueueVideoToAnalyzerQueue,
-  isAnalyzerQueueEnabled,
   pollVideoAnalysisFromQueue,
   type QueueJobUpdate,
 } from './analyzerQueueService.ts';
+import {
+  assertHostedGatewayEnabled,
+  getGatewayUrl,
+  isAnalyzerQueueEnabled,
+  isHostedGatewayEnabled,
+} from './endpointConfig.ts';
 
 // 같은 도메인의 /v1 리라이트(Vercel) 또는 개발 프록시(Vite)를 통해 게이트웨이를 호출한다.
 // 크로스오리진 직접 호출은 프리플라이트마다 CORS 헤더가 맞는지에 따라 실패할 수 있어 기본값을 상대 경로로 둔다.
-// 다른 호스트에 배포할 때는 VITE_GATEWAY_URL로 절대 URL을 지정하면 된다.
-const configuredGatewayUrl = (import.meta.env.VITE_GATEWAY_URL as string | undefined)?.trim();
-export const DEFAULT_GATEWAY_URL = configuredGatewayUrl
-  ? configuredGatewayUrl.replace(/\/+$/, '')
-  : '';
+// 다른 호스트에 배포할 때는 VITE_GATEWAY_URL(빌드) 또는 설정 > AI 백엔드(런타임, 제안 0002)로 절대 URL을 지정한다.
+/** 빌드 시점 기본값(호환용). 실제 호출은 DEFAULT_CONFIG.baseUrl → getGatewayUrl()을 읽는다. */
+export const DEFAULT_GATEWAY_URL = getGatewayUrl();
 
 /**
  * 공용 무료 게이트웨이 시크릿.
@@ -37,7 +40,10 @@ export const DEFAULT_GATEWAY_SECRET =
   '377d4fa71b90fdbbd6eab6765f3050598de8c259ed86e615c9b18ae4ed63e8bd';
 
 export const DEFAULT_CONFIG: GatewayConfig = {
-  baseUrl: DEFAULT_GATEWAY_URL,
+  // 설정 화면에서 바꾼 게이트웨이 URL이 새로고침 없이 반영되도록 매번 읽는다.
+  get baseUrl() {
+    return getGatewayUrl();
+  },
   gatewaySecret: DEFAULT_GATEWAY_SECRET,
 };
 
@@ -214,6 +220,8 @@ export async function fetchOpenRouterLivePerf(): Promise<Map<string, ModelPerfMe
 export async function fetchVideoCapableModels(config: GatewayConfig = DEFAULT_CONFIG): Promise<FreeModelMeta[]> {
   const [gatewayModels, livePerf] = await Promise.all([
     (async () => {
+      // 호스팅 게이트웨이를 끄면 모델 목록도 요청하지 않는다 (제안 0002).
+      if (!isHostedGatewayEnabled()) return null;
       try {
         const url = `${config.baseUrl.replace(/\/+$/, '')}/v1/models`;
         const res = await fetch(url, {
@@ -837,6 +845,9 @@ Format:
 }`;
 
   const prompt = isQuickCut ? quickCutPrompt : storyPrompt;
+
+  // 호스팅 게이트웨이 OFF면 여기서 멈춘다: 조용히 업스트림으로 새지 않고 호출자가 로컬 폴백을 고른다 (제안 0002).
+  assertHostedGatewayEnabled();
 
   const baseUrl = config.baseUrl.replace(/\/+$/, '');
   const url = `${baseUrl}/v1/chat/completions`;

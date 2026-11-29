@@ -64,6 +64,7 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
 - The queue is used only when all of these hold: `useQueue`, no BYOK key, `VITE_ANALYZER_QUEUE_ENABLED` is not false, and no cooldown is active.
 - BYOK keys live in localStorage under `reportist_user_ai_key_config_v1`.
 - The client bundle contains a hard-coded gateway secret (see proposal 0011). **Never copy its value.**
+- Since 0002 these defaults come from `src/services/endpointConfig.ts` and can be overridden at runtime (Settings → AI backend, localStorage `reportist_endpoints_v1`). With no override the routing above is unchanged.
 
 ### 2.10 Whole-video target length (`services/highlightPolicy.ts`, since 0006)
 - Setting `penguincut_target_length_v1`: `auto` | 30 | 60 | 90 | 120 | 180. **Default 60.**

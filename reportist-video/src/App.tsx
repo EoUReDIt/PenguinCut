@@ -13,6 +13,7 @@ import {
   FALLBACK_VIDEO_MODELS,
   DEFAULT_CONFIG,
 } from './services/gatewayClient.ts';
+import { HostedGatewayDisabledError, isHostedGatewayEnabled } from './services/endpointConfig.ts';
 import { enrichModelMetrics, pickDefaultModel } from './services/modelMetrics.ts';
 import { isByokActive } from './services/userApiKeyService.ts';
 import { cancelVideoAnalysisJob } from './services/analyzerQueueService.ts';
@@ -1170,7 +1171,9 @@ export function App() {
 
         let segments: any[] = [];
         let videoSuccess = false;
-        const maxVideoAttempts = 2; // 개별 비디오당 최대 2회 시도
+        // 제안 0002: 호스팅 게이트웨이 OFF면 재시도 없이 바로 스마트 로컬 폴백으로 간다.
+        const hostedGatewayOff = !isHostedGatewayEnabled();
+        const maxVideoAttempts = hostedGatewayOff ? 1 : 2; // 개별 비디오당 최대 2회 시도
 
         try {
           for (let attempt = 0; attempt < maxVideoAttempts && !videoSuccess; attempt++) {
@@ -1319,7 +1322,13 @@ export function App() {
                 await new Promise((r) => setTimeout(r, 600));
               } else {
                 // 2회 실패 시 파이프라인 전체 중단 방지를 위해 스마트 로컬 클라이맥스 자동 대체
-                addLog(`⚠️ [${currentVideo.name}] AI 응답 불가로 최적 스마트 로컬 클라이맥스 구간으로 자동 복구하여 작업을 이어갑니다.`);
+                if (vidErr instanceof HostedGatewayDisabledError) {
+                  addLog(ui('ℹ️ [{name}] 호스팅 AI 게이트웨이가 꺼져 있어 로컬 규칙으로 컷을 고릅니다. 설정 > AI 백엔드에서 바꿀 수 있어요.', {
+                    name: currentVideo.name,
+                  }));
+                } else {
+                  addLog(`⚠️ [${currentVideo.name}] AI 응답 불가로 최적 스마트 로컬 클라이맥스 구간으로 자동 복구하여 작업을 이어갑니다.`);
+                }
                 segments = await analyzeVideoHighlights({
                   frames,
                   videoDuration: effectiveDuration,

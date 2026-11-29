@@ -50,7 +50,7 @@ You start at **Doc** and skip PR, Proposal and Close:
 | # | Proposal | Area | Status | Proposal PR |
 |---|---|---|---|---|
 | 0001 | [Local Ollama provider](0001-local-ollama-provider.md) | video | Proposed | [#3](https://github.com/EoUReDIt/PenguinCut/pull/3) |
-| 0002 | [Hosted gateway toggle & configurable endpoints](0002-hosted-gateway-toggle.md) | video, chat, game | Proposed | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) |
+| 0002 | [Hosted gateway toggle & configurable endpoints](0002-hosted-gateway-toggle.md) | video, chat, game | Implemented | [#4](https://github.com/EoUReDIt/PenguinCut/pull/4) |
 | 0003 | [Direct API keys (BYOK without the upstream gateway)](0003-direct-api-keys.md) | video, gateway | Proposed | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) |
 | 0004 | [Hugging Face analyzer: keep, replace or remove](0004-hf-analyzer-research.md) | analyzer, video | Proposed (research) | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) |
 | 0005 | [How the highlight cuts work (deep dive) + improvements](0005-highlight-pipeline-deep-dive.md) | video | Implemented ([#18](https://github.com/EoUReDIt/PenguinCut/pull/18)) | [#7](https://github.com/EoUReDIt/PenguinCut/pull/7) |

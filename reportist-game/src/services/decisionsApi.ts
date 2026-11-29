@@ -2,7 +2,10 @@
 
 import type { DecisionModelId, DecisionsApiResponse } from '../types/game.ts';
 
-export const DEFAULT_GATEWAY_URL = 'https://seedtick-ai-gateway.vercel.app';
+// 제안 0002: 포크·자체 배포는 VITE_GATEWAY_URL로 게이트웨이를 바꾼다 (미설정 시 업스트림 기본값).
+const UPSTREAM_GATEWAY_URL = 'https://seedtick-ai-gateway.vercel.app';
+export const DEFAULT_GATEWAY_URL =
+  (import.meta.env.VITE_GATEWAY_URL as string | undefined)?.trim().replace(/\/+$/, '') || UPSTREAM_GATEWAY_URL;
 export const DEFAULT_GATEWAY_SECRET =
   '377d4fa71b90fdbbd6eab6765f3050598de8c259ed86e615c9b18ae4ed63e8bd';
 
