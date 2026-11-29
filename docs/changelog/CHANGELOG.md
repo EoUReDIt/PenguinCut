@@ -19,6 +19,22 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Whole-video target length (30 s – 3 min)
+- **Proposal:** 0006 (accepted by owner in chat, option B)   **PR / branch:** `claude/impl-0006-video-length`
+- **Service(s):** reportist-video
+- **What changed:**
+  - new Settings option "Final video length": Auto / 30 s / 1 min / 90 s / 2 min / 3 min, **default 1 min**;
+  - the target is split across videos;
+  - prompt, validator and fallback read `highlightPolicy.ts`;
+  - a post-pass fits the total of all cuts to the target ±5 %, capped by the footage available.
+- **Baseline changed:** **yes**, only when the target isn't "Auto":
+  - §2.2: the prompt budget and counts come from the policy, with story cuts up to 4.5–20 s;
+  - §2.3: the trim threshold is `1.25·maxInterval` and the total cap is `1.2·budget`;
+  - new §2.10.
+  - "Auto" keeps §2.2/§2.3 byte-for-byte.
+  - Because the default is 60 s, a fresh install now makes longer videos.
+- **Verification:** `npm run typecheck` ✅; Vite SSR check of the policy and fallback (numbers in the 0006 doc) ✅. Manual browser run not done.
+
 ### 2026-11-28: Baseline and changelog
 - **Proposal:** none   **PR / branch:** `claude/changelog-baseline`
 - **What changed:** added `BASELINE.md` (original behavior, invariants, grep checks, manual checklist) and this file.
@@ -45,7 +61,6 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 | 0003 | Direct API keys | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) | 2.9 |
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0005 | Highlight pipeline deep dive + eval harness | [#7](https://github.com/EoUReDIt/PenguinCut/pull/7) | no (adds tests) |
-| 0006 | Adjustable video length (30 s – 3 min) | [#8](https://github.com/EoUReDIt/PenguinCut/pull/8) | **yes**: 2.2, 2.3 |
 | 0007 | Shot-boundary snapping | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) | 2.3 |
 | 0008 | Audio-aware cuts | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.3 |
 | 0009 | Adaptive frame sampling | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) | 2.1 |

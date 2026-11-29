@@ -862,5 +862,10 @@ export const uiJa: Record<string, string> = {
   '모두 끄기': 'すべて非表示',
   '모두 켜기': 'すべて表示',
   '{label} {action}': '{label}を{action}',
+  "완성 영상 길이": "完成動画の長さ",
+  "자동": "自動",
+  "{n}초": "{n}秒",
+  "{n}분": "{n}分",
+  "목표 길이 {target}초 → 하이라이트 합계 {total}초 ({count}컷)": "目標 {target}秒 → ハイライト合計 {total}秒（{count}カット）",
 };
 

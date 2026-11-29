@@ -67,6 +67,12 @@ import {
   normalizeHighlightMode,
   setStoredHighlightMode,
 } from './services/highlightModeStorage.ts';
+import {
+  allocateVideoBudgets,
+  fitSegmentsToTarget,
+  getStoredTargetLength,
+  resolveTargetSeconds,
+} from './services/highlightPolicy.ts';
 import { AlertCircle } from 'lucide-react';
 import { useI18n } from './i18n/index.tsx';
 
@@ -830,6 +836,18 @@ export function App() {
     const updatedVideos = [...readyVideos];
     const logs: string[] = [];
 
+    // 제안 0006: 완성 영상 전체 목표 길이(30초~3분, 'auto'면 기존 동작)를 영상별 예산으로 나눈다.
+    const targetTotalSec = resolveTargetSeconds(getStoredTargetLength());
+    const videoBudgets = targetTotalSec
+      ? allocateVideoBudgets(
+          updatedVideos.map((v) => ({ id: v.id, duration: v.duration })),
+          targetTotalSec,
+          highlightMode
+        )
+      : {};
+    const budgetFor = (videoId: string): number | undefined =>
+      targetTotalSec ? videoBudgets[videoId] : undefined;
+
     // 진행률 완전 초기화 (이전 실행 결과로 인한 99%/100% 잔여값 방지)
     setProgress({
       step: 'processing',
@@ -1041,8 +1059,10 @@ export function App() {
           setTask(i, { liveText: '' });
         };
 
+        // 같은 방식 + 같은 영상별 예산일 때만 이전 컷을 재사용한다 (목표 길이를 바꾸면 다시 분석)
         const isSameAnalysisMode =
-          normalizeHighlightMode(currentVideo.analysisMode) === highlightMode;
+          normalizeHighlightMode(currentVideo.analysisMode) === highlightMode &&
+          currentVideo.analysisTargetSec === budgetFor(currentVideo.id);
         if (
           currentVideo.status === 'analyzed' &&
           currentVideo.segments &&
@@ -1192,6 +1212,7 @@ export function App() {
                 locationName: currentVideo.locationName,
                 locale,
                 highlightMode,
+                targetSeconds: budgetFor(currentVideo.id),
                 onStreamOpen: () => {
                   lastActivityTimestamp = Date.now();
                   addLog(interpolate(dict.logs.streamConnected, { name: currentVideo.name }));
@@ -1314,6 +1335,7 @@ export function App() {
                   locationName: currentVideo.locationName,
                   locale,
                   highlightMode,
+                  targetSeconds: budgetFor(currentVideo.id),
                   useQueue: false,
                 });
                 videoSuccess = true;
@@ -1339,7 +1361,8 @@ export function App() {
             currentVideo.latitude,
             currentVideo.longitude,
             currentVideo.locationName,
-            highlightMode
+            highlightMode,
+            budgetFor(currentVideo.id)
           );
         }
 
@@ -1366,6 +1389,7 @@ export function App() {
 
         currentVideo.segments = segments;
         currentVideo.analysisMode = highlightMode;
+        currentVideo.analysisTargetSec = budgetFor(currentVideo.id);
         currentVideo.status = 'analyzed';
         setVideos([...updatedVideos]);
 
@@ -1481,7 +1505,26 @@ export function App() {
         statusMessage: ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'),
       }));
 
-      const rawSegments = updatedVideos.flatMap((v) => v.segments);
+      const analyzedSegments = updatedVideos.flatMap((v) => v.segments);
+      // 제안 0006: 영상 전체 후처리 — 모든 컷의 합을 목표 길이(±5%)에 맞춘다.
+      const rawSegments = targetTotalSec
+        ? fitSegmentsToTarget(
+            analyzedSegments,
+            Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+            targetTotalSec,
+            highlightMode
+          )
+        : analyzedSegments;
+      if (targetTotalSec) {
+        const fittedTotal = rawSegments.reduce((sum, seg) => sum + seg.duration, 0);
+        addLog(
+          ui('목표 길이 {target}초 → 하이라이트 합계 {total}초 ({count}컷)', {
+            target: targetTotalSec,
+            total: fittedTotal.toFixed(1),
+            count: rawSegments.length,
+          })
+        );
+      }
       if (rawSegments.length === 0) {
         throw new Error(dict.logs.noClimaxFound);
       }

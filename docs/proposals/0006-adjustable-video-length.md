@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Implemented (on branch, not yet merged to `main`) |
 | Area | `reportist-video` |
-| Proposal PR | this PR |
-| Implementation PR | — |
+| Proposal PR | [#8](https://github.com/EoUReDIt/PenguinCut/pull/8) |
+| Implementation PR | `claude/impl-0006-video-length` (PR link in the README index) |
 | Depends on | 0005 (reference); works better with 0007, 0008 and 0009 |
 
 ## Summary
@@ -81,8 +81,46 @@ The plan supports both through two settings. The defaults are left to the decisi
 
 ## Decision
 
-_Pending: choose A, B, or both, and the default preset._
+**Accepted by owner (chat), 2026-11-29: option (B).** The *whole finished video* should be 30 s – 3 min. "We will revise in the future", so per-cut presets (A) and the `long-form` mode are deferred. Default target: **60 s**; "Auto" keeps the original short-highlight behavior.
 
 ## Implementation notes
 
-_Pending._
+What shipped (a subset of the plan above, scoped to option B):
+
+- **`src/services/highlightPolicy.ts` (new).**
+  - `TargetLength = 'auto' | 30 | 60 | 90 | 120 | 180`, stored in `localStorage` key `penguincut_target_length_v1` (default 60).
+  - `allocateVideoBudgets(videos, targetSec, mode)` splits the target across videos in proportion to their length (water-fill). Each video is capped at 92 % of its length (story) or 38 % (quick-cut, because cuts need ≥ 1.5 s gaps). The output can't be longer than the footage allows.
+  - `getTargetSegmentPolicy(budget, duration, mode)` gives `minInterval`, `maxInterval`, `minCount`, `maxCount`, `minBudget`, `maxBudget`, `trimAbove`, `trimTo` and `maxAllowedTotal`:
+    - story: `maxInterval = clamp(B/2, 4.5, 20)`, `minInterval = clamp(0.4·max, 1.5, 8)`, `trimAbove = 1.25·max`, cap `1.2·B`;
+    - quick-cut: cut length unchanged (0.8–1.3 s), count ≈ B / 1 s (max 60).
+  - `fitSegmentsToTarget(...)` is the whole-video post-pass:
+    - **too long** (over +5 %): shrink story cuts proportionally (floor 1.5 s), then drop the shortest cuts, always keeping 1 cut per video;
+    - **too short** (story, under −5 %): extend cuts symmetrically inside source and neighbor bounds (3 passes).
+- **`gatewayClient.ts`.**
+  - `AnalyzeVideoParams.targetSeconds` (the per-video budget).
+  - When it's set, the prompt asks for `minCount`–`maxCount` intervals and budget `minBudget`–`maxBudget`, and drops "NEVER longer than 5.0 s" and ">50 % is a FAILURE".
+  - `parseAndValidateSegments(..., targetSeconds?)` reads trim, cap and fallback values from the policy.
+  - With no target, every number is the baseline value.
+- **`App.tsx`.**
+  - Reads the target and allocates the per-video budgets.
+  - Passes `targetSeconds` to AI, fallback and zero-cut guard calls.
+  - Reuses cached segments only when the budget matches (`VideoItem.analysisTargetSec`).
+  - Runs `fitSegmentsToTarget` before subtitle refine, and logs target → result.
+- **Settings modal.** "완성 영상 길이" (Final video length) chips: Auto / 30 s / 1 min / 90 s / 2 min / 3 min, translated in all 6 UI locales.
+- **Scope:** the target counts highlight cuts only. Intro/outro cards (≤ 6 s each) and chapter bridges are added on top.
+
+**Checked** (Vite SSR script, deterministic fallback cuts, 4 clips totalling 193 s):
+
+| Target | story total | quick-cut total |
+|---|---|---|
+| 30 s | 29.7 s | 31.0 s |
+| 60 s | 59.8 s | 60.0 s |
+| 180 s | 171.4 s (footage cap) | 74.0 s (38 % cap) |
+
+"Auto" output is identical to the baseline (30 s clip → one cut 10.2–14.7 s).
+
+**Not done / follow-ups:**
+- Per-cut presets and `long-form` mode (option A).
+- Frame budget for long cuts → 0009.
+- Ranking cuts by score when dropping → 0010 (today the shortest cut is dropped).
+- Audio-aware edges → 0008.

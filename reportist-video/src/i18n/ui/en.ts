@@ -894,5 +894,10 @@ export const uiEn: Record<string, string> = {
   '모두 끄기': 'Hide all',
   '모두 켜기': 'Show all',
   '{label} {action}': '{label}: {action}',
+  "완성 영상 길이": "Final video length",
+  "자동": "Auto",
+  "{n}초": "{n} sec",
+  "{n}분": "{n} min",
+  "목표 길이 {target}초 → 하이라이트 합계 {total}초 ({count}컷)": "Target length {target}s → highlights total {total}s ({count} cuts)",
 };
 

@@ -65,6 +65,15 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
 - BYOK keys live in localStorage under `reportist_user_ai_key_config_v1`.
 - The client bundle contains a hard-coded gateway secret (see proposal 0011). **Never copy its value.**
 
+### 2.10 Whole-video target length (`services/highlightPolicy.ts`, since 0006)
+- Setting `penguincut_target_length_v1`: `auto` | 30 | 60 | 90 | 120 | 180. **Default 60.**
+- `auto`: §2.2 and §2.3 apply unchanged.
+- Numeric target `T`:
+  - per-video budget is proportional to length, capped at 0.92·dur (story) or 0.38·dur (quick-cut);
+  - after analysis the sum of all cuts is fitted to `T ± 5 %` (≤ footage cap);
+  - at least 1 cut per video is always kept.
+- Intro, outro and bridges aren't counted in `T`.
+
 ## 3. Grep checks
 
 Run from `reportist-video/src`. Each line should still match; if one doesn't, either the baseline changed on purpose (update this file) or it's a regression.

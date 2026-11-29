@@ -34,6 +34,12 @@ import {
   setStoredHighlightMode,
 } from '../../services/highlightModeStorage.ts';
 import {
+  TARGET_LENGTH_OPTIONS,
+  getStoredTargetLength,
+  setStoredTargetLength,
+  type TargetLength,
+} from '../../services/highlightPolicy.ts';
+import {
   getStoredSubtitleTone,
   setStoredSubtitleTone,
 } from '../../services/subtitleRefineService.ts';
@@ -121,6 +127,7 @@ export const StudioV2SettingsModal = ({
   const [activeSection, setActiveSection] = useState<SettingsSection>('ai');
   const [highlightMode, setHighlightMode] = useState<HighlightMode>(getStoredHighlightMode);
   const [subtitleTone, setSubtitleTone] = useState<SubtitleTone>(getStoredSubtitleTone);
+  const [targetLength, setTargetLength] = useState<TargetLength>(getStoredTargetLength);
   const [autoSort, setAutoSort] = useState<boolean>(getStoredAutoSortByRecordedTime);
   const [showDate, setShowDate] = useState<boolean>(getStoredShowDate);
   const [showSubtitle, setShowSubtitle] = useState<boolean>(getStoredShowSubtitle);
@@ -139,6 +146,7 @@ export const StudioV2SettingsModal = ({
     if (!isOpen) return;
     setActiveSection('ai');
     setHighlightMode(getStoredHighlightMode());
+    setTargetLength(getStoredTargetLength());
     setSubtitleTone(getStoredSubtitleTone());
     setAutoSort(getStoredAutoSortByRecordedTime());
     setShowDate(getStoredShowDate());
@@ -176,6 +184,20 @@ export const StudioV2SettingsModal = ({
     setStoredHighlightMode(mode);
     setHighlightMode(mode);
     onHighlightModeChange?.(mode);
+  };
+
+  // 제안 0006: 완성 영상 전체 목표 길이 (30초~3분, '자동'은 기존 짧은 하이라이트)
+  const targetLengthLabel = (value: TargetLength) =>
+    value === 'auto'
+      ? ui('자동')
+      : value % 60 === 0
+      ? ui('{n}분', { n: value / 60 })
+      : ui('{n}초', { n: value });
+
+  const chooseTargetLength = (value: TargetLength) => {
+    setStoredTargetLength(value);
+    setTargetLength(value);
+    onChange?.();
   };
 
   const chooseTone = (tone: SubtitleTone) => {
@@ -328,6 +350,26 @@ export const StudioV2SettingsModal = ({
                     onClick={() => chooseHighlight(opt.id)}
                   >
                     {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('완성 영상 길이')}</strong>
+              </div>
+              <div className="sv2-settings-chips">
+                {TARGET_LENGTH_OPTIONS.map((value) => (
+                  <button
+                    key={String(value)}
+                    type="button"
+                    className="sv2-settings-chip"
+                    data-active={targetLength === value}
+                    aria-pressed={targetLength === value}
+                    onClick={() => chooseTargetLength(value)}
+                  >
+                    {targetLengthLabel(value)}
                   </button>
                 ))}
               </div>

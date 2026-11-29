@@ -7,6 +7,7 @@ import {
   type ModelPerfMetric,
 } from './modelMetrics.ts';
 import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts';
+import { getTargetSegmentPolicy } from './highlightPolicy.ts';
 import {
   enqueueVideoToAnalyzerQueue,
   isAnalyzerQueueEnabled,
@@ -300,6 +301,11 @@ export interface AnalyzeVideoParams extends VideoAnalysisStreamCallbacks {
   useQueue?: boolean;
   /** 하이라이트 생성 방식 (기본: story - 기존 감성 하이라이트) */
   highlightMode?: HighlightMode;
+  /**
+   * 제안 0006: 이 영상에 배분된 하이라이트 예산(초). 없으면 기존(베이스라인) 예산 규칙을 쓴다.
+   * App이 전체 목표 길이(30초~3분)를 영상 길이 비례로 나눠 전달한다.
+   */
+  targetSeconds?: number;
 }
 
 // === 스트리밍 SSE 파싱 헬퍼 =================================================
@@ -622,6 +628,7 @@ export async function analyzeVideoHighlights({
   onQueueFallback,
   useQueue = true,
   highlightMode = 'story',
+  targetSeconds,
 }: AnalyzeVideoParams): Promise<HighlightSegment[]> {
   const rawDuration =
     Number.isFinite(videoDuration) && videoDuration > 0
@@ -646,21 +653,32 @@ export async function analyzeVideoHighlights({
       latitude,
       longitude,
       locationName,
-      highlightMode
+      highlightMode,
+      targetSeconds
     );
   }
 
-  const quickCutRange = getQuickCutTargetCountRange(roundedDuration);
-  const isShortStoryClip = roundedDuration <= 4.0;
-  const isShortQuickClip = roundedDuration <= 2.6;
+  const targetPolicy =
+    typeof targetSeconds === 'number' && targetSeconds > 0
+      ? getTargetSegmentPolicy(targetSeconds, roundedDuration, highlightMode)
+      : null;
+  const quickCutRange = targetPolicy
+    ? { min: targetPolicy.minCount, max: targetPolicy.maxCount }
+    : getQuickCutTargetCountRange(roundedDuration);
+  const isShortStoryClip = !targetPolicy && roundedDuration <= 4.0;
+  const isShortQuickClip = !targetPolicy && roundedDuration <= 2.6;
 
   // 하이라이트 목표 예산
   // - story: 일반 영상은 20%~35% (최소 2초, 최대 10초), 4초 이하 짧은 클립은 최소 1컷이 성립하도록 유연 조정
   // - quick-cut: 권장 컷 수(≈1초)에 맞춘 0.9~1.15배 (최대 15초)
-  const storyMinInterval = isShortStoryClip
+  const storyMinInterval = targetPolicy
+    ? targetPolicy.minInterval
+    : isShortStoryClip
     ? Math.min(1.0, Math.max(0.5, Math.round(roundedDuration * 0.4 * 10) / 10))
     : 1.5;
-  const storyMaxInterval = isShortStoryClip
+  const storyMaxInterval = targetPolicy
+    ? targetPolicy.maxInterval
+    : isShortStoryClip
     ? Math.min(3.5, Math.max(storyMinInterval, Math.round(roundedDuration * 0.85 * 10) / 10))
     : 4.5;
   const quickMinInterval = isShortQuickClip
@@ -670,14 +688,18 @@ export async function analyzeVideoHighlights({
     ? Math.min(1.3, Math.max(quickMinInterval, Math.round(roundedDuration * 0.85 * 10) / 10))
     : 1.3;
 
-  const maxBudget = isQuickCut
+  const maxBudget = targetPolicy
+    ? targetPolicy.maxBudget
+    : isQuickCut
     ? isShortQuickClip
       ? quickMaxInterval
       : Math.max(1.2, Math.min(15.0, Math.round(quickCutRange.max * 1.15 * 10) / 10))
     : isShortStoryClip
     ? storyMaxInterval
     : Math.max(3.0, Math.min(10.0, Math.round(roundedDuration * 0.35 * 10) / 10));
-  const minBudget = isQuickCut
+  const minBudget = targetPolicy
+    ? targetPolicy.minBudget
+    : isQuickCut
     ? isShortQuickClip
       ? quickMinInterval
       : Math.max(0.8, Math.min(maxBudget - 0.4, Math.round(quickCutRange.min * 0.9 * 10) / 10))
@@ -711,22 +733,34 @@ export async function analyzeVideoHighlights({
     }
   };
 
-  const storyDurationRule = isShortStoryClip
+  const storyDurationRule = targetPolicy
+    ? `1. TARGET BUDGET: The user wants a longer final video. Total combined duration of all intervals from this clip MUST be roughly ${minBudget}s to ${maxBudget}s.\n2. KEEP IT WATCHABLE: Skip only idle, blurry, or repetitive parts. Longer continuous intervals are welcome.`
+    : isShortStoryClip
     ? `1. TARGET BUDGET (SHORT CLIP): Because this clip is short (${roundedDuration}s), pick the single best highlight interval of ${minBudget}s to ${maxBudget}s.\n2. MANDATORY MINIMUM: The user explicitly uploaded this clip to include it in their video. You MUST return AT LEAST 1 interval in 'segments' — NEVER return an empty 'segments' array.`
     : `1. TARGET BUDGET: Total combined duration of all highlight intervals MUST be roughly ${minBudget}s to ${maxBudget}s (about 20%~35% of total video length).\n2. DO NOT SELECT THE ENTIRE VIDEO: Selecting more than 50% of the video duration is an absolute FAILURE.`;
+
+  const storyObjective = targetPolicy
+    ? `Select the best ${targetPolicy.minCount} to ${targetPolicy.maxCount} intervals that tell the story of this clip.
+The final video is a longer vlog edit, so keep meaningful moments and cut out only boring buildup, idle frames, and shaky transitions.`
+    : `Select ONLY the absolute peak 1 to 3 CLIMAX/ACTION/DRAMATIC intervals.
+A highlight video MUST be concise, punchy, and condensed (cutting out all boring buildup, idle frames, and transitions).`;
+
+  const storyCountRule = targetPolicy
+    ? `3. INTERVAL COUNT (MANDATORY >= 1): Return ${targetPolicy.minCount} to ${targetPolicy.maxCount} intervals. NEVER return an empty 'segments' array.
+4. INDIVIDUAL INTERVAL LENGTH: Each interval MUST be between ${storyMinInterval} seconds and ${storyMaxInterval} seconds.`
+    : `3. INTERVAL COUNT (MANDATORY >= 1): Return 1 to 3 peak intervals (1 single climax interval is preferred; maximum 3). NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned.
+4. INDIVIDUAL INTERVAL LENGTH: Each interval MUST be between ${storyMinInterval} seconds and ${storyMaxInterval} seconds. NEVER return an interval longer than 5.0 seconds.`;
 
   const storyPrompt = `You are an elite cinematic video director and highlight editor.
 We have extracted ${frames.length} sequential keyframes from the video "${videoName}" (Total Duration: ${roundedDuration} seconds).
 Each keyframe is labeled with its exact timestamp in seconds.
 
 YOUR OBJECTIVE:
-Select ONLY the absolute peak 1 to 3 CLIMAX/ACTION/DRAMATIC intervals.
-A highlight video MUST be concise, punchy, and condensed (cutting out all boring buildup, idle frames, and transitions).
+${storyObjective}
 
 STRICT DURATION & SELECTION RULES:
 ${storyDurationRule}
-3. INTERVAL COUNT (MANDATORY >= 1): Return 1 to 3 peak intervals (1 single climax interval is preferred; maximum 3). NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned.
-4. INDIVIDUAL INTERVAL LENGTH: Each interval MUST be between ${storyMinInterval} seconds and ${storyMaxInterval} seconds. NEVER return an interval longer than 5.0 seconds.
+${storyCountRule}
 5. NO OVERLAPPING: Intervals MUST NOT overlap.
 ${getLanguageRule(locale)}
 8. Analyze human faces and main subject position in these keyframes to choose 'cropPosition' (for vertical source videos that get cropped into a wide 16:9 frame):
@@ -755,6 +789,8 @@ Format:
 
   const quickCutBudgetRule = isShortQuickClip
     ? `4. TARGET BUDGET (SHORT CLIP): Because this clip is short (${roundedDuration}s), pick 1 best cut of ${minBudget}s to ${maxBudget}s. NEVER return an empty 'segments' array.`
+    : targetPolicy
+    ? `4. TARGET BUDGET: Total combined duration MUST be roughly ${minBudget}s to ${maxBudget}s (the user wants a longer final video).`
     : `4. TARGET BUDGET: Total combined duration MUST be roughly ${minBudget}s to ${maxBudget}s. Selecting more than 50% of the video duration is an absolute FAILURE.`;
 
   const quickCutPrompt = `You are an elite quick-cut montage editor.
@@ -763,7 +799,7 @@ Each keyframe is labeled with its exact timestamp in seconds.
 
 YOUR OBJECTIVE:
 Build a fast, rhythmic 1-second-cut highlight montage from the most distinct, expressive, and visually interesting moments.
-A short video may only produce 1-2 cuts, but a longer video MUST produce more cuts (up to 12) instead of one long scene.
+A short video may only produce 1-2 cuts, but a longer video MUST produce more cuts (up to ${Math.max(12, quickCutRange.max)}) instead of one long scene.
 
 STRICT DURATION & SELECTION RULES:
 1. INTERVAL COUNT (MANDATORY >= 1): Return between ${quickCutRange.min} and ${quickCutRange.max} intervals for this ${roundedDuration}-second video. NEVER return an empty 'segments' array — the user uploaded this clip to use it, so AT LEAST 1 interval MUST be returned. Never collapse a long video into only 1-2 cuts either.
@@ -891,7 +927,8 @@ Format:
         latitude,
         longitude,
         locationName,
-        highlightMode
+        highlightMode,
+        targetSeconds
       );
     } catch (queueErr: unknown) {
       if (signal?.aborted) throw queueErr;
@@ -1061,7 +1098,8 @@ Format:
     latitude,
     longitude,
     locationName,
-    highlightMode
+    highlightMode,
+    targetSeconds
   );
 }
 
@@ -1154,7 +1192,8 @@ export function parseAndValidateSegments(
   latitude?: number,
   longitude?: number,
   locationName?: string,
-  highlightMode: HighlightMode = 'story'
+  highlightMode: HighlightMode = 'story',
+  targetSeconds?: number
 ): HighlightSegment[] {
   const safeDuration =
     Number.isFinite(totalDuration) && totalDuration > 0
@@ -1163,6 +1202,13 @@ export function parseAndValidateSegments(
   const analysisData = extractAnalysisData(rawText);
   const parsed: RawSegmentItem[] = analysisData?.segments ?? [];
   const isQuickCut = highlightMode === 'quick-cut';
+  // 제안 0006: 목표 예산이 있으면 트리밍/총량 상한을 정책에서 읽는다 (없으면 베이스라인 값)
+  const targetPolicy =
+    typeof targetSeconds === 'number' && targetSeconds > 0
+      ? getTargetSegmentPolicy(targetSeconds, safeDuration, highlightMode)
+      : null;
+  const trimAbove = targetPolicy ? targetPolicy.trimAbove : isQuickCut ? 1.6 : 5.5;
+  const trimTo = targetPolicy ? targetPolicy.trimTo : isQuickCut ? 1.0 : 4.0;
 
   // story는 기본 1.2초, 1초 컷 모드는 기본 0.6초. 짧은 클립(<= 3.5s)은 비율에 맞춰 유연하게 허용한다.
   const minSegmentDuration = isQuickCut
@@ -1186,16 +1232,16 @@ export function parseAndValidateSegments(
 
       if (isQuickCut) {
         // 1초 컷 모드: AI가 1.5초 넘게 길게 반환하면 중앙 기준 1.0초로 자동 트리밍
-        if (end - start > 1.6) {
+        if (end - start > trimAbove) {
           const mid = (start + end) / 2;
-          start = Math.max(0, Math.min(Math.max(0, safeDuration - 0.1), Math.round((mid - 0.5) * 10) / 10));
-          end = Math.min(safeDuration, Math.round((start + 1.0) * 10) / 10);
+          start = Math.max(0, Math.min(Math.max(0, safeDuration - 0.1), Math.round((mid - trimTo / 2) * 10) / 10));
+          end = Math.min(safeDuration, Math.round((start + trimTo) * 10) / 10);
         }
-      } else if (end - start > 5.5) {
-        // 감성 하이라이트: 단일 구간이 5.5초를 초과하면 클라이맥스 중심 4.0초로 트리밍
+      } else if (end - start > trimAbove) {
+        // 감성 하이라이트: 단일 구간이 상한(기본 5.5초)을 넘으면 클라이맥스 중심(기본 4.0초)으로 트리밍
         const mid = (start + end) / 2;
-        start = Math.max(0, Math.round((mid - 2.0) * 10) / 10);
-        end = Math.min(safeDuration, Math.round((mid + 2.0) * 10) / 10);
+        start = Math.max(0, Math.round((mid - trimTo / 2) * 10) / 10);
+        end = Math.min(safeDuration, Math.round((mid + trimTo / 2) * 10) / 10);
       }
 
       // AI가 분석한 주요 인물 위치에 따른 16:9 크롭 오프셋 (얼굴/시선 보호)
@@ -1302,7 +1348,9 @@ export function parseAndValidateSegments(
   // 총 하이라이트 길이 상한
   // - story: 영상의 45% 또는 12초
   // - quick-cut: 1초 컷을 여러 개 유지할 수 있도록 영상의 50% 또는 15초
-  const maxAllowedTotal = isQuickCut
+  const maxAllowedTotal = targetPolicy
+    ? targetPolicy.maxAllowedTotal
+    : isQuickCut
     ? Math.max(2.0, Math.min(15.0, safeDuration * 0.5))
     : Math.max(3.5, Math.min(12.0, safeDuration * 0.45));
   while (
@@ -1317,8 +1365,12 @@ export function parseAndValidateSegments(
   if (mergedSegments.length === 0) {
     if (isQuickCut) {
       // 1초 컷 폴백: 영상 길이에 비례해 균등 간격의 1초 컷을 자동 생성한다.
-      const range = getQuickCutTargetCountRange(safeDuration);
-      const estimatedCount = Math.max(1, Math.ceil(safeDuration / 6));
+      const range = targetPolicy
+        ? { min: targetPolicy.minCount, max: targetPolicy.maxCount }
+        : getQuickCutTargetCountRange(safeDuration);
+      const estimatedCount = targetPolicy
+        ? targetPolicy.maxCount
+        : Math.max(1, Math.ceil(safeDuration / 6));
       const fallbackCount = Math.max(range.min, Math.min(range.max, estimatedCount));
       const minQuickFallback = Math.min(0.5, Math.max(0.1, Math.round(safeDuration * 0.4 * 10) / 10));
       const fallbackClipDuration = Math.min(
@@ -1361,10 +1413,13 @@ export function parseAndValidateSegments(
       }
     } else {
       const minStoryFallback = Math.min(2.0, Math.max(0.2, Math.round(safeDuration * 0.6 * 10) / 10));
-      const fallbackDuration = Math.min(
-        safeDuration,
-        Math.min(4.5, Math.max(minStoryFallback, Math.round(safeDuration * 0.25 * 10) / 10))
-      );
+      // 목표 예산이 있으면 예산 길이만큼 한 구간을 잡고, 나머지는 fitSegmentsToTarget이 맞춘다.
+      const fallbackDuration = targetPolicy
+        ? Math.min(safeDuration, Math.max(minStoryFallback, targetPolicy.minBudget))
+        : Math.min(
+            safeDuration,
+            Math.min(4.5, Math.max(minStoryFallback, Math.round(safeDuration * 0.25 * 10) / 10))
+          );
       const fallbackStart = Math.max(
         0,
         Math.min(

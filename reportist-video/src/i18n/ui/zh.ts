@@ -860,5 +860,10 @@ export const uiZh: Record<string, string> = {
   '모두 끄기': '全部隐藏',
   '모두 켜기': '全部显示',
   '{label} {action}': '{label}{action}',
+  "완성 영상 길이": "成片时长",
+  "자동": "自动",
+  "{n}초": "{n}秒",
+  "{n}분": "{n}分钟",
+  "목표 길이 {target}초 → 하이라이트 합계 {total}초 ({count}컷)": "目标 {target}秒 → 高光合计 {total}秒（{count}段）",
 };
 

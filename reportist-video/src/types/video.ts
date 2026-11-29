@@ -72,6 +72,8 @@ export interface VideoItem {
   segments: HighlightSegment[];
   /** 이 영상의 segments를 마지막으로 생성한 하이라이트 방식 (없으면 'story' 호환) */
   analysisMode?: HighlightMode;
+  /** 이 영상의 segments를 만들 때 쓴 영상별 목표 예산(초). 'auto'(베이스라인)면 undefined (제안 0006) */
+  analysisTargetSec?: number;
   error?: string;
   metadataDate?: string; // e.g. "2026.11.03"
   recordedTimestamp?: number; // e.g. 1793710800000 (ms)

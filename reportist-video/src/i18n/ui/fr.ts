@@ -883,5 +883,10 @@ export const uiFr: Record<string, string> = {
   '모두 끄기': 'Tout masquer',
   '모두 켜기': 'Tout afficher',
   '{label} {action}': '{label} : {action}',
+  "완성 영상 길이": "Durée de la vidéo finale",
+  "자동": "Auto",
+  "{n}초": "{n} s",
+  "{n}분": "{n} min",
+  "목표 길이 {target}초 → 하이라이트 합계 {total}초 ({count}컷)": "Objectif {target} s → total des moments {total} s ({count} plans)",
 };
 

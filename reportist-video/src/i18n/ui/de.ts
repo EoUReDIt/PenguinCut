@@ -883,5 +883,10 @@ export const uiDe: Record<string, string> = {
   '모두 끄기': 'Alle ausblenden',
   '모두 켜기': 'Alle einblenden',
   '{label} {action}': '{label}: {action}',
+  "완성 영상 길이": "Länge des fertigen Videos",
+  "자동": "Auto",
+  "{n}초": "{n} Sek.",
+  "{n}분": "{n} Min.",
+  "목표 길이 {target}초 → 하이라이트 합계 {total}초 ({count}컷)": "Ziel {target} s → Highlights gesamt {total} s ({count} Schnitte)",
 };
 
