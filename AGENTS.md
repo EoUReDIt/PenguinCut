@@ -68,3 +68,4 @@ The proposal doc and `HANDOFF.md` are the source of truth, so any agent can cont
 - **Security / Supabase RLS / auth audit** → `.agents/skills/security-audit/SKILL.md`
 - **Sub-project overrides** → read `reportist-admin/AGENTS.md` (Next.js 16 docs notice) or `promo-penguincut/AGENTS.md` when editing inside those folders.
 - **Planned work, research & proposal status** → `docs/proposals/README.md` (index + workflow; one doc per proposal)
+- **Original behavior / regression baseline & change history** → `docs/changelog/BASELINE.md`, `docs/changelog/CHANGELOG.md`
