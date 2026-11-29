@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Cross-video highlight selection
-- **Proposal:** 0010 (accepted by owner in chat)   **PR / branch:** `claude/impl-0010-cross-video`
+- **Proposal:** 0010 (accepted by owner in chat)   **PR / branch:** [#25](https://github.com/EoUReDIt/PenguinCut/pull/25) `claude/impl-0010-cross-video`
 - **Service(s):** reportist-video
 - **What changed:**
   - with a target length and two or more clips, cuts are picked across all clips instead of from each clip's fixed share: every interesting clip keeps at least one cut, the rest of the time goes to the best-scoring cuts (one clip ≤ 70 % of the target), and dull clips can be left out;

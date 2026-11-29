@@ -23,7 +23,7 @@ _Last updated: 2026-11-29._
 - **0008 audio-aware cuts implemented** (speech-safe edges only): [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) on `claude/impl-0008-audio-cuts`, stacked on 0007. `audioCutAnalysis.ts` runs after the 0007 snap; checks in `src/eval/speechEval.ts`. Beat sync + loudness-to-model are deferred (listed as 0008b in the CHANGELOG Proposed table).
 - **0009 two-pass sampling implemented**: [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) on `claude/impl-0009-two-pass`, stacked on 0008. Pure helpers in `twoPassSampling.ts`; `gatewayClient.analyzeVideoHighlights` runs the scan through the shared `runPrompt()` transport. Checks in `src/eval/twoPassEval.ts` (they stub `fetch` with a dummy direct key). Not tested against a live model.
 
-- **0010 cross-video selection implemented**: PR pending on `claude/impl-0010-cross-video`, stacked on 0009. `highlightSelection.ts` (`selectGlobal` runs before `fitSegmentsToTarget` in `App.tsx`); unused cuts live in `FinalVideoResult.unusedSegments`, not on the timeline. Checks in `src/eval/selectionEval.ts`. Not tested against a live model.
+- **0010 cross-video selection implemented**: [#25](https://github.com/EoUReDIt/PenguinCut/pull/25) on `claude/impl-0010-cross-video`, stacked on 0009. `highlightSelection.ts` (`selectGlobal` runs before `fitSegmentsToTarget` in `App.tsx`); unused cuts live in `FinalVideoResult.unusedSegments`, not on the timeline. Checks in `src/eval/selectionEval.ts`. Not tested against a live model.
 
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
