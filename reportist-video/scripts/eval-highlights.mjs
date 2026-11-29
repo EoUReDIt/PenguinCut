@@ -88,6 +88,16 @@ try {
   }
   if (twoPassFailed.length > 0) exitCode = 1;
 
+  // 제안 0010: 영상 전체 하이라이트 선택 자체 검사 (순수 함수 + 파서)
+  const { runSelectionChecks } = await server.ssrLoadModule('/src/eval/selectionEval.ts');
+  const selection = runSelectionChecks();
+  const selectionFailed = selection.filter((r) => !r.ok);
+  console.log(`cross-video selection: ${selection.length - selectionFailed.length}/${selection.length} checks ✓`);
+  for (const r of selectionFailed) {
+    console.log(`    ✗ ${r.name}: got ${JSON.stringify(r.got)}${r.expect !== undefined ? ` expected ${JSON.stringify(r.expect)}` : ''}${r.note ? ` (${r.note})` : ''}`);
+  }
+  if (selectionFailed.length > 0) exitCode = 1;
+
   if (summary.violations > 0) {
     console.error('\n불변 조건 위반이 있습니다.');
     exitCode = 1;

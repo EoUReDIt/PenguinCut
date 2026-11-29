@@ -1224,6 +1224,9 @@ ${getLanguageRule(locale)}
    Carefully inspect all keyframes and choose the single absolute best, clearest, most emotional, and photogenic keyframe moment for the YouTube thumbnail.
    - 'bestThumbnailTimestamp': exact timestamp (seconds) of that single best keyframe.
    - 'bestThumbnailReason': a concise phrase in the requested language explaining why this frame was chosen as the thumbnail (e.g. '가장 생동감 넘치고 환하게 웃는 표정', '압도적인 액션의 결정적 순간').
+   SCORING (used to pick the best moments across all of the user's clips):
+   - 'clipInterest': 0.0-1.0 for this WHOLE clip (0.2 = idle or accidental recording, 0.9 = packed with great moments).
+   - 'score' on EVERY segment: 0.0-1.0, how strong that moment is. Use the full range; do not give every segment the same score.
 10. Output MUST BE strictly valid JSON with NO commentary or markdown formatting.
 
 Format:
@@ -1231,8 +1234,9 @@ Format:
   "videoTitle": "Catchy YouTube Video Title",
   "bestThumbnailTimestamp": 3.8,
   "bestThumbnailReason": "가장 생동감 넘치고 환하게 웃는 표정",
+  "clipInterest": 0.8,
   "segments": [
-    {"start": 3.2, "end": 6.5, "reason": "Joyful smiling climax", "cropPosition": "top", "horizontalPosition": "center"}
+    {"start": 3.2, "end": 6.5, "reason": "Joyful smiling climax", "score": 0.9, "cropPosition": "top", "horizontalPosition": "center"}
   ]
 }`;
 
@@ -1272,6 +1276,9 @@ ${getLanguageRule(locale)}
    Carefully inspect all keyframes and choose the single absolute best, clearest, most emotional, and photogenic keyframe moment for the YouTube thumbnail.
    - 'bestThumbnailTimestamp': exact timestamp (seconds) of that single best keyframe.
    - 'bestThumbnailReason': a concise phrase in the requested language explaining why this frame was chosen as the thumbnail (e.g. '가장 생동감 넘치고 환하게 웃는 표정', '압도적인 액션의 결정적 순간').
+   SCORING (used to pick the best moments across all of the user's clips):
+   - 'clipInterest': 0.0-1.0 for this WHOLE clip (0.2 = idle or accidental recording, 0.9 = packed with great moments).
+   - 'score' on EVERY segment: 0.0-1.0, how strong that moment is. Use the full range; do not give every segment the same score.
 10. Output MUST BE strictly valid JSON with NO commentary or markdown formatting.
 
 Format:
@@ -1279,9 +1286,10 @@ Format:
   "videoTitle": "Catchy YouTube Video Title",
   "bestThumbnailTimestamp": 3.8,
   "bestThumbnailReason": "가장 생동감 넘치고 환하게 웃는 표정",
+  "clipInterest": 0.8,
   "segments": [
-    {"start": 3.2, "end": 4.2, "reason": "Joyful smile", "cropPosition": "top", "horizontalPosition": "center"},
-    {"start": 7.8, "end": 8.8, "reason": "Tiny happy steps", "cropPosition": "center", "horizontalPosition": "center"}
+    {"start": 3.2, "end": 4.2, "reason": "Joyful smile", "score": 0.9, "cropPosition": "top", "horizontalPosition": "center"},
+    {"start": 7.8, "end": 8.8, "reason": "Tiny happy steps", "score": 0.6, "cropPosition": "center", "horizontalPosition": "center"}
   ]
 }`;
 
@@ -1315,14 +1323,23 @@ type RawSegmentItem = {
   reason?: string;
   cropPosition?: 'top' | 'center' | 'bottom' | string;
   horizontalPosition?: 'left' | 'center' | 'right' | string;
+  /** 제안 0010: 0~1 컷 강도 */
+  score?: number | string;
 };
 
 export interface ParsedAnalysisPayload {
   videoTitle?: string;
   bestThumbnailTimestamp?: number;
   bestThumbnailReason?: string;
+  /** 제안 0010: 0~1 영상 전체 흥미도 */
+  clipInterest?: number;
   segments: RawSegmentItem[];
 }
+
+const toUnit = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : undefined;
+};
 
 // LLM 응답에서 JSON 객체 또는 배열을 안전하게 추출
 export function extractAnalysisData(rawText: string): ParsedAnalysisPayload | null {
@@ -1340,6 +1357,7 @@ export function extractAnalysisData(rawText: string): ParsedAnalysisPayload | nu
         videoTitle: typeof parsed.videoTitle === 'string' ? parsed.videoTitle : typeof parsed.title === 'string' ? parsed.title : undefined,
         bestThumbnailTimestamp: typeof parsed.bestThumbnailTimestamp === 'number' ? parsed.bestThumbnailTimestamp : undefined,
         bestThumbnailReason: typeof parsed.bestThumbnailReason === 'string' ? parsed.bestThumbnailReason.trim() : typeof parsed.thumbnailReason === 'string' ? parsed.thumbnailReason.trim() : undefined,
+        clipInterest: toUnit(parsed.clipInterest),
         segments: segs as RawSegmentItem[],
       };
     }
@@ -1358,6 +1376,7 @@ export function extractAnalysisData(rawText: string): ParsedAnalysisPayload | nu
           videoTitle: typeof parsed.videoTitle === 'string' ? parsed.videoTitle : typeof parsed.title === 'string' ? parsed.title : undefined,
           bestThumbnailTimestamp: typeof parsed.bestThumbnailTimestamp === 'number' ? parsed.bestThumbnailTimestamp : undefined,
           bestThumbnailReason: typeof parsed.bestThumbnailReason === 'string' ? parsed.bestThumbnailReason.trim() : typeof parsed.thumbnailReason === 'string' ? parsed.thumbnailReason.trim() : undefined,
+          clipInterest: toUnit(parsed.clipInterest),
           segments: segs as RawSegmentItem[],
         };
       }
@@ -1482,6 +1501,7 @@ export function parseAndValidateSegments(
         end: roundedEnd,
         duration: segDuration,
         reason: sceneReason,
+        score: toUnit(item.score) ?? 0.5,
         cropOffsetYRatio,
         cropOffsetXRatio,
         subtitleDate: metadataDate || '',
@@ -1545,6 +1565,7 @@ export function parseAndValidateSegments(
         prev.end = Math.max(prev.end, seg.end);
         prev.duration = Math.round((prev.end - prev.start) * 10) / 10;
         prev.reason = `${prev.reason} + ${seg.reason}`;
+        prev.score = Math.max(prev.score ?? 0.5, seg.score ?? 0.5);
       } else {
         mergedSegments.push(seg);
       }
@@ -1608,6 +1629,7 @@ export function parseAndValidateSegments(
           end: fallbackEnd,
           duration: Math.round((fallbackEnd - fallbackStart) * 10) / 10,
           reason: 'AI 1초 컷 (자동 선정)',
+          score: 0.3, // 제안 0010: 스마트 폴백은 실제 AI 선택에 밀린다
           cropOffsetYRatio: 0.2,
           cropOffsetXRatio: 0.5,
           subtitleDate: metadataDate || '',
@@ -1646,6 +1668,7 @@ export function parseAndValidateSegments(
           end: fallbackEnd,
           duration: Math.round((fallbackEnd - fallbackStart) * 10) / 10,
           reason: 'AI 핵심 클라이맥스 구간 (자동 선정)',
+          score: 0.3, // 제안 0010: 스마트 폴백은 실제 AI 선택에 밀린다
           cropOffsetYRatio: 0.2,
           cropOffsetXRatio: 0.5,
           subtitleDate: metadataDate || '',
@@ -1669,6 +1692,7 @@ export function parseAndValidateSegments(
       end: guaranteedEnd,
       duration: Math.round(guaranteedEnd * 10) / 10,
       reason: isQuickCut ? 'AI 1초 컷 (자동 선정)' : 'AI 핵심 클라이맥스 구간 (자동 선정)',
+      score: 0.3, // 제안 0010: 스마트 폴백은 실제 AI 선택에 밀린다
       cropOffsetYRatio: 0.2,
       cropOffsetXRatio: 0.5,
       subtitleDate: metadataDate || '',
@@ -1698,6 +1722,12 @@ export function parseAndValidateSegments(
     mergedSegments[0]?.subtitleTitle ||
     mergedSegments[0]?.reason ||
     'AI가 추천한 베스트 순간';
+
+  // 제안 0010: 영상 흥미도는 이 영상의 모든 컷에 붙인다 (전체 선택이 영상 단위로 읽는다)
+  const clipInterest = analysisData?.clipInterest;
+  if (typeof clipInterest === 'number') {
+    for (const seg of mergedSegments) seg.clipInterest = clipInterest;
+  }
 
   Object.assign(mergedSegments, {
     suggestedTitle: resolvedTitle,

@@ -19,6 +19,17 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Cross-video highlight selection
+- **Proposal:** 0010 (accepted by owner in chat)   **PR / branch:** `claude/impl-0010-cross-video`
+- **Service(s):** reportist-video
+- **What changed:**
+  - with a target length and two or more clips, cuts are picked across all clips instead of from each clip's fixed share: every interesting clip keeps at least one cut, the rest of the time goes to the best-scoring cuts (one clip ≤ 70 % of the target), and dull clips can be left out;
+  - the model now returns a `score` per cut and a `clipInterest` per clip; each clip is analyzed with up to 1.5 × its share so there are spare candidates;
+  - cuts that were not used appear in a "N unused candidates" strip above the timeline; one click puts a cut back;
+  - Settings → "Balance clips evenly" restores the old per-clip split (off by default).
+- **Baseline changed:** yes, a new §2.14 (§2.3 multi-clip budgets with a target). "Auto" length, a single clip, or "Balance clips evenly" on: unchanged.
+- **Verification:** `npm run typecheck` ✅; `npm run verify:highlights` ✅ (10 fixtures unchanged, snapping 8/8, speech 10/10, two-pass 18/18, cross-video selection 26/26). Not run against a live model.
+
 ### 2026-11-29: Two-pass frame sampling for long clips
 - **Proposal:** 0009 (accepted by owner in chat)   **PR / branch:** [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) `claude/impl-0009-two-pass`
 - **Service(s):** reportist-video
@@ -134,6 +145,5 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 |---|---|---|---|
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0008b | Beat sync + loudness hint (deferred from 0008) | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.5 |
-| 0010 | Cross-video budget | [#12](https://github.com/EoUReDIt/PenguinCut/pull/12) | 2.3 |
 | 0011 | Remove client-side secrets | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) | 2.9 |
 | 0012 | Cloudflare hosting | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) | 2.9 (rewrite) |

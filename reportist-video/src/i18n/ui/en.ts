@@ -966,5 +966,11 @@ export const uiEn: Record<string, string> = {
   "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요": "🔎 [{name}] Picked {count} promising sections, analyzing them in detail with {frames} frames",
   "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요 (이전 훑어보기 결과 사용)": "🔎 [{name}] Picked {count} promising sections, analyzing them in detail with {frames} frames (reusing the earlier scan)",
   "ℹ️ [{name}] 훑어보기에 실패해 한 번에 분석해요": "ℹ️ [{name}] Scan failed, analyzing in a single pass",
+  "영상마다 고르게 나누기": "Balance clips evenly",
+  "켜면 영상 길이에 비례해 시간을 나눠요. 끄면 영상 여러 개 중 좋은 장면이 많은 영상에 시간을 더 주고, 지루한 영상은 줄이거나 빼요 (목표 길이를 정했을 때).": "On: time is split in proportion to each clip's length. Off: clips with more great moments get more time, and dull clips are shortened or left out (when a target length is set).",
+  "쓰지 않은 후보 {count}개": "{count} unused candidates",
+  "타임라인에 다시 넣기": "Add back to the timeline",
+  "{name} {start}~{end} 컷을 타임라인에 다시 넣기": "Add the {name} {start}–{end} cut back to the timeline",
+  "🎯 영상 전체에서 컷을 골랐어요: 후보 {candidates}개 중 {picked}개 사용 (빠진 영상 {dropped}개)": "🎯 Picked cuts across all clips: {picked} of {candidates} candidates used ({dropped} clips left out)",
 };
 

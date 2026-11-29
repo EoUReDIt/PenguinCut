@@ -65,6 +65,8 @@ import { CenterPreviewStage } from './CenterPreviewStage.tsx';
 import { SharedVideoPreview } from '../community/SharedVideoPreview.tsx';
 import type { VideoShareItem } from '../../types/share.ts';
 import { TimelineDock } from './TimelineDock.tsx';
+import { UnusedCandidatesStrip } from './UnusedCandidatesStrip.tsx';
+import { reinsertCandidate } from '../../services/highlightSelection.ts';
 import { RightInspectorDrawer } from './RightInspectorDrawer.tsx';
 import {
   StudioIntro,
@@ -373,6 +375,24 @@ export const CenterStudioView = (props: StudioV2Props) => {
       setSelectedSegmentId((prev) => (prev === id ? null : prev));
     },
     [isProcessing, removingVideoIds, localSegments, commitSegments]
+  );
+
+  // 제안 0010: 쓰지 않은 후보를 같은 영상 컷 사이의 시간순 자리에 다시 넣는다.
+  const restoreCandidate = useCallback(
+    (candidate: HighlightSegment) => {
+      if (!result || isProcessing || removingVideoIds.size > 0) return;
+      const next = reinsertCandidate(localSegments, candidate);
+      const remaining = (result.unusedSegments ?? []).filter((c) => c.id !== candidate.id);
+      if (!next) {
+        // 이미 같은 구간이 타임라인에 있으면(편집으로 겹침) 후보 목록에서만 뺀다.
+        props.onUpdateFinalResult({ ...result, unusedSegments: remaining });
+        return;
+      }
+      setLocalSegments(next);
+      props.onUpdateFinalResult({ ...result, segments: next, unusedSegments: remaining });
+      setSelectedSegmentId(candidate.id);
+    },
+    [result, isProcessing, removingVideoIds, localSegments, props]
   );
 
   const reorderSegments = useCallback(
@@ -1677,6 +1697,11 @@ export const CenterStudioView = (props: StudioV2Props) => {
 
       </div>
 
+      <UnusedCandidatesStrip
+        candidates={result?.unusedSegments ?? []}
+        locked={isProcessing || removingVideoIds.size > 0}
+        onRestore={restoreCandidate}
+      />
       {/* 타임라인은 좌·우 사이드 영역과 무관하게 창 전체 폭을 사용한다. */}
       <TimelineDock
         segments={displaySegments}

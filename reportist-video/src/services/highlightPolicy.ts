@@ -58,6 +58,12 @@ export function resolveTargetSeconds(value: TargetLength): number | undefined {
 const capRatioFor = (mode: HighlightMode) =>
   mode === 'quick-cut' ? QUICK_CUT_CAP_RATIO : STORY_CAP_RATIO;
 
+/** 영상 한 개가 완성 영상에 기여할 수 있는 최대 길이(초). allocateVideoBudgets·fitSegmentsToTarget와 같은 상한 */
+export function clipCapSec(duration: number, mode: HighlightMode): number {
+  const d = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  return d > 0 ? Math.max(Math.min(d, MIN_VIDEO_BUDGET), d * capRatioFor(mode)) : 0;
+}
+
 /**
  * 전체 목표 길이를 영상 길이에 비례해 영상별 예산(초)으로 나눈다 (water-filling).
  * 원본 길이가 부족하면 각 영상의 상한(cap)까지만 채운다 — 원본보다 긴 영상은 만들 수 없다.

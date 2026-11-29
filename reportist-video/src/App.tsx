@@ -77,6 +77,7 @@ import {
   getStoredTargetLength,
   resolveTargetSeconds,
 } from './services/highlightPolicy.ts';
+import { candidateBudget, selectGlobal, shouldUseGlobalSelection } from './services/highlightSelection.ts';
 import {
   detectBoundaries,
   getStoredSnapCuts,
@@ -582,6 +583,7 @@ export function App() {
     setFinalResult({
       ...finalResult,
       segments: remainingSegments,
+      unusedSegments: finalResult.unusedSegments?.filter((s) => s.sourceVideoId !== id),
       bridgeDurationMap: nextBridgeMap,
       duration: Math.max(
         0,
@@ -642,6 +644,7 @@ export function App() {
       return {
         ...prev,
         segments: remainingSegments,
+        unusedSegments: prev.unusedSegments?.filter((s) => !idSet.has(s.sourceVideoId)),
         bridgeDurationMap: nextBridgeMap,
         duration: Math.max(
           0,
@@ -865,8 +868,15 @@ export function App() {
           highlightMode
         )
       : {};
-    const budgetFor = (videoId: string): number | undefined =>
-      targetTotalSec ? videoBudgets[videoId] : undefined;
+    // 제안 0010: 영상 전체 선택이면 영상별 예산보다 넉넉히(최대 1.5배) 후보를 받아 두고, 분석이 끝난 뒤 전체에서 고른다.
+    const useGlobalSelection = shouldUseGlobalSelection(targetTotalSec, updatedVideos.length);
+    const budgetFor = (videoId: string): number | undefined => {
+      if (!targetTotalSec) return undefined;
+      const base = videoBudgets[videoId];
+      if (!useGlobalSelection || base === undefined) return base;
+      const v = updatedVideos.find((x) => x.id === videoId);
+      return v ? candidateBudget(base, v.duration, highlightMode) : base;
+    };
 
     // 진행률 완전 초기화 (이전 실행 결과로 인한 99%/100% 잔여값 방지)
     setProgress({
@@ -1586,7 +1596,26 @@ export function App() {
         statusMessage: ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'),
       }));
 
-      const analyzedSegments = updatedVideos.flatMap((v) => v.segments);
+      let analyzedSegments = updatedVideos.flatMap((v) => v.segments);
+      // 제안 0010: 영상별 몫 대신 전체 후보에서 점수 순으로 고른다 ("영상마다 고르게 나누기"가 켜져 있으면 생략)
+      let unusedSegments: HighlightSegment[] = [];
+      if (targetTotalSec && useGlobalSelection && analyzedSegments.length > 0) {
+        const picked = selectGlobal(
+          analyzedSegments,
+          Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+          targetTotalSec,
+          { mode: highlightMode }
+        );
+        analyzedSegments = picked.selected;
+        unusedSegments = picked.unused;
+        addLog(
+          ui('🎯 영상 전체에서 컷을 골랐어요: 후보 {candidates}개 중 {picked}개 사용 (빠진 영상 {dropped}개)', {
+            candidates: picked.selected.length + picked.unused.length,
+            picked: picked.selected.length,
+            dropped: picked.droppedClips.length,
+          })
+        );
+      }
       // 제안 0006: 영상 전체 후처리 — 모든 컷의 합을 목표 길이(±5%)에 맞춘다.
       let rawSegments = targetTotalSec
         ? fitSegmentsToTarget(
@@ -1883,6 +1912,7 @@ export function App() {
         outroDuration: outroDur,
         bridgeDurationMap: bridgeMap,
         segments: allSegments,
+        unusedSegments: unusedSegments.length > 0 ? unusedSegments : undefined,
         originalTotalDuration: origTotalDuration,
         fileSize: 0,
         thumbnailUrl: generatedThumbnailUrl,

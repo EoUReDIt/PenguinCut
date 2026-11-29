@@ -23,9 +23,11 @@ _Last updated: 2026-11-29._
 - **0008 audio-aware cuts implemented** (speech-safe edges only): [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) on `claude/impl-0008-audio-cuts`, stacked on 0007. `audioCutAnalysis.ts` runs after the 0007 snap; checks in `src/eval/speechEval.ts`. Beat sync + loudness-to-model are deferred (listed as 0008b in the CHANGELOG Proposed table).
 - **0009 two-pass sampling implemented**: [#24](https://github.com/EoUReDIt/PenguinCut/pull/24) on `claude/impl-0009-two-pass`, stacked on 0008. Pure helpers in `twoPassSampling.ts`; `gatewayClient.analyzeVideoHighlights` runs the scan through the shared `runPrompt()` transport. Checks in `src/eval/twoPassEval.ts` (they stub `fetch` with a dummy direct key). Not tested against a live model.
 
+- **0010 cross-video selection implemented**: PR pending on `claude/impl-0010-cross-video`, stacked on 0009. `highlightSelection.ts` (`selectGlobal` runs before `fitSegmentsToTarget` in `App.tsx`); unused cuts live in `FinalVideoResult.unusedSegments`, not on the timeline. Checks in `src/eval/selectionEval.ts`. Not tested against a live model.
+
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
-- Next: 0010 on top of `claude/impl-0009-two-pass`, then 0011 → 0004 → 0012.
+- Next: 0011 on top of `claude/impl-0010-cross-video`, then 0004 → 0012. 0011 needs the owner to rotate the gateway secret; 0012 needs Cloudflare access.
 - Suggested order once accepted:
   1. 0011 (security);
   2. 0002 → 0001 / 0003 (AI backend choice);
@@ -39,6 +41,7 @@ _Last updated: 2026-11-29._
 - `reportist-chat` and `reportist-game` have no `node_modules` in a fresh clone and use `bun.lock`: run `bun install --frozen-lockfile` before their checks.
 - AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.
 - `gatewayClient.ts`: any new transport (provider, queue change) goes inside `runPrompt()` so both 0009 passes use it.
+- Anything new that adds or removes segments after analysis must also keep `FinalVideoResult.unusedSegments` consistent (see `handleRemove` in `App.tsx`).
 - `reportist-video` verification: `npm run typecheck && npm run verify:highlights`. The harness covers only the deterministic code; still check model behavior manually against `docs/changelog/BASELINE.md` §4.
 - Anything that changes cut edges after analysis must run **after** `fitSegmentsToTarget` (or the fit undoes it) and must keep the total within `T ± 5 %`; use `restoreTargetBand()` from `highlightPolicy.ts` (0007 and 0008 do).
 - BYOK `transport` missing means **gateway** (legacy configs); only new saves default to `direct`. Read keys via `getStoredUserApiKeyConfig()` (it checks sessionStorage first), never localStorage directly.

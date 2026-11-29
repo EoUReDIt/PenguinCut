@@ -96,6 +96,12 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
 - Pass 2: ≤ 36 frames (18 on mobile) at the normal width, only inside the regions (each ≥ 8 s, widened to ≥ 1.3 × the target's max budget). The story prompt says the frames come from those regions.
 - A failed or empty pass 1 → one pass on the coarse frames (log line). Hosting off, a rejected key or Ollama down still fail immediately. A pass-1 result is reused for the same file + model + K within the tab.
 
+### 2.14 Cross-video selection (`services/highlightSelection.ts`, since 0010)
+- Applies only with a target length, ≥ 2 clips, and "Balance clips evenly" (`penguincut_balance_clips_v1`) **off** (the default). Otherwise §2.3 / §2.10 per-clip budgets apply unchanged.
+- Each clip is analyzed with min(clip cap, 1.5 × its §2.10 budget). Cuts carry `score` (0–1; missing → 0.5; fallback cuts → 0.3) and `clipInterest` (0–1; missing → 0.5).
+- Selection runs before `fitSegmentsToTarget`: each clip with `clipInterest ≥ 0.35` keeps its best cut (if none qualifies, the most interesting clip does); the rest fills to T ± 5 % by score, with one clip ≤ 70 % of T (when ≥ 2 clips are guaranteed). Upload/time order is kept.
+- Unused cuts are kept in `FinalVideoResult.unusedSegments` (never rendered or exported) and can be put back from the strip above the timeline; an overlapping one is just removed from the list.
+
 ## 3. Grep checks
 
 Run from `reportist-video/src`. Each line should still match; if one doesn't, either the baseline changed on purpose (update this file) or it's a regression.

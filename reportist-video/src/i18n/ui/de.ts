@@ -955,5 +955,11 @@ export const uiDe: Record<string, string> = {
   "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요": "🔎 [{name}] {count} vielversprechende Abschnitte gewählt, genaue Analyse mit {frames} Frames",
   "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요 (이전 훑어보기 결과 사용)": "🔎 [{name}] {count} vielversprechende Abschnitte gewählt, genaue Analyse mit {frames} Frames (frühere Durchsicht wiederverwendet)",
   "ℹ️ [{name}] 훑어보기에 실패해 한 번에 분석해요": "ℹ️ [{name}] Durchsicht fehlgeschlagen, Analyse in einem Durchgang",
+  "영상마다 고르게 나누기": "Gleichmäßig auf Clips verteilen",
+  "켜면 영상 길이에 비례해 시간을 나눠요. 끄면 영상 여러 개 중 좋은 장면이 많은 영상에 시간을 더 주고, 지루한 영상은 줄이거나 빼요 (목표 길이를 정했을 때).": "An: Die Zeit wird nach der Länge der Clips aufgeteilt. Aus: Clips mit mehr starken Momenten bekommen mehr Zeit, langweilige werden gekürzt oder weggelassen (bei gesetzter Ziellänge).",
+  "쓰지 않은 후보 {count}개": "{count} ungenutzte Kandidaten",
+  "타임라인에 다시 넣기": "Wieder zur Timeline hinzufügen",
+  "{name} {start}~{end} 컷을 타임라인에 다시 넣기": "Schnitt {name} {start}–{end} wieder zur Timeline hinzufügen",
+  "🎯 영상 전체에서 컷을 골랐어요: 후보 {candidates}개 중 {picked}개 사용 (빠진 영상 {dropped}개)": "🎯 Schnitte aus allen Clips gewählt: {picked} von {candidates} Kandidaten ({dropped} Clips weggelassen)",
 };
 

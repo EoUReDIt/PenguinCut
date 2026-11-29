@@ -16,6 +16,7 @@ import { useModalScrollLock } from '../../hooks/useModalScrollLock.ts';
 import { getStoredSnapCuts, setStoredSnapCuts } from '../../services/shotBoundary.ts';
 import { getStoredSpeechSafeCuts, setStoredSpeechSafeCuts } from '../../services/audioCutAnalysis.ts';
 import { getStoredTwoPassSampling, setStoredTwoPassSampling } from '../../services/twoPassSampling.ts';
+import { getStoredBalanceClips, setStoredBalanceClips } from '../../services/highlightSelection.ts';
 import {
   formatDateByPattern,
   getStoredAutoSortByRecordedTime,
@@ -136,6 +137,7 @@ export const StudioV2SettingsModal = ({
   const [snapCuts, setSnapCuts] = useState<boolean>(getStoredSnapCuts);
   const [speechSafe, setSpeechSafe] = useState<boolean>(getStoredSpeechSafeCuts);
   const [twoPass, setTwoPass] = useState<boolean>(getStoredTwoPassSampling);
+  const [balanceClips, setBalanceClips] = useState<boolean>(getStoredBalanceClips);
   const [showDate, setShowDate] = useState<boolean>(getStoredShowDate);
   const [showSubtitle, setShowSubtitle] = useState<boolean>(getStoredShowSubtitle);
   const [showTitle, setShowTitle] = useState<boolean>(showTitleProp);
@@ -159,6 +161,7 @@ export const StudioV2SettingsModal = ({
     setSnapCuts(getStoredSnapCuts());
     setSpeechSafe(getStoredSpeechSafeCuts());
     setTwoPass(getStoredTwoPassSampling());
+    setBalanceClips(getStoredBalanceClips());
     setShowDate(getStoredShowDate());
     setShowSubtitle(getStoredShowSubtitle());
     setShowTitle(showTitlePropRef.current);
@@ -459,6 +462,26 @@ export const StudioV2SettingsModal = ({
                   const next = !twoPass;
                   setTwoPass(next);
                   setStoredTwoPassSampling(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('영상마다 고르게 나누기')}</strong>
+                <span>{ui('켜면 영상 길이에 비례해 시간을 나눠요. 끄면 영상 여러 개 중 좋은 장면이 많은 영상에 시간을 더 주고, 지루한 영상은 줄이거나 빼요 (목표 길이를 정했을 때).')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={balanceClips}
+                data-testid="settings-balance-clips"
+                aria-label={ui('영상마다 고르게 나누기')}
+                onClick={() => {
+                  const next = !balanceClips;
+                  setBalanceClips(next);
+                  setStoredBalanceClips(next);
                   onChange?.();
                 }}
               />
