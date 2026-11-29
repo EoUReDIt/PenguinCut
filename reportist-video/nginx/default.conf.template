@@ -1,0 +1,67 @@
+# Rendered by the nginx image's envsubst step at container start.
+# Only ${GATEWAY_UPSTREAM} is substituted; nginx's own $variables are left alone.
+# Mirrors the essentials of vercel.json: /studio rewrite, /v1 + /health proxy, cache headers.
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    absolute_redirect off;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # AI gateway proxy (mirrors the /v1 and /health rewrites in vercel.json).
+    location /v1/ {
+        proxy_pass ${GATEWAY_UPSTREAM};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+        client_max_body_size 50m;
+    }
+
+    location = /health {
+        proxy_pass ${GATEWAY_UPSTREAM};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+    }
+
+    # The app lives at /studio (served from studio.html).
+    location = /studio {
+        try_files /studio.html =404;
+    }
+    location = /studio/ {
+        return 301 /studio;
+    }
+    location ~ ^/en/?$ {
+        return 301 /;
+    }
+
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+    location /media/ {
+        add_header Cache-Control "public, max-age=2592000";
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+    location ~* \.mp3$ {
+        add_header Cache-Control "public, max-age=2592000";
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+    location ~ ^/landing(-story)?\.(css|js)$ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # Static multi-page site: /ko -> /ko/ (directory) -> /ko/index.html.
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

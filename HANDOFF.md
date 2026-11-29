@@ -7,7 +7,7 @@ The baton between agents. **Read it after `AGENTS.md`, and rewrite "Current stat
 _Last updated: 2026-11-29._
 
 ### Done
-- English translation of the docs and a Coolify deployment guide: PR #1 (`claude/bold-ptolemy-nnkv97`).
+- English translation of the docs and a Coolify deployment guide: PR #1 (`claude/bold-ptolemy-nnkv97`), merged into `main-forked` after the stack (4 doc conflicts resolved by keeping the stack's content, in English).
 - Proposal workflow and index: PR #2 (`claude/proposal-workflow`).
 - Proposals 0001–0012 opened as docs-only PRs #3–#14 (one branch each, `claude/proposal-*`). See `docs/proposals/README.md`.
 - Baseline and changelog: PR #15 (`claude/changelog-baseline`). Merge it together with #2.
@@ -41,7 +41,7 @@ _Last updated: 2026-11-29._
 
 ### In progress / next
 - **Merged (2026-11-29):** [#29](https://github.com/EoUReDIt/PenguinCut/pull/29) merged the whole stack (#16 docs integration → #17 … #28, proposals 0001–0012) into the fork's default branch `main-forked` as merge commit `1ad8e43`. #16–#28 are closed as superseded.
-- Still open against `main-forked`, from before the stack: #1 (English docs + Coolify), #2 (workflow) and #15 (baseline/changelog). #2 and #15 are already contained in the merge via `claude/docs-integration`; check whether anything is left before merging or closing them. #1 was not part of the stack.
+- Still open against `main-forked`, from before the stack: #2 (workflow) and #15 (baseline/changelog). Both are already contained in the merge via `claude/docs-integration`; check whether anything is left before merging or closing them.
 - Left over:
   - 0008b (beat sync + loudness hint; see the CHANGELOG Proposed table);
   - owner actions: rotate the old gateway secret; set `GATEWAY_ALLOWED_ORIGINS` and deploy the gateway before the front-ends; `QUEUE_ALLOWED_ORIGINS` if keeping a Space; the Cloudflare dashboard steps;

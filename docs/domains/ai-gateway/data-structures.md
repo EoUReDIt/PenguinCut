@@ -1,21 +1,21 @@
-# AI-Gateway 데이터 구조
+# AI-Gateway Data Structures
 
 ```typescript
 // types.ts
 
 // ─────────────────────────────────────────────
-// 제공사 및 모델 정의
+// Provider and model definitions
 // ─────────────────────────────────────────────
 
 export type LLMProvider = 'openrouter' | 'cline' | 'kilo' | 'gemini'
 
 export interface ModelConfig {
   provider: LLMProvider
-  modelId: string       // API에 실제로 전달하는 모델 문자열
-  displayName: string   // 로깅용 이름
+  modelId: string       // Model string actually sent to the API
+  displayName: string   // Name used for logging
 }
 
-// 폴백 체인 정의 (OpenRouter → Cline → Kilo, 모델: inclusionai/ling-3.0-flash-fin:free)
+// Fallback chain definition (OpenRouter → Cline → Kilo, model: inclusionai/ling-3.0-flash-fin:free)
 export const FALLBACK_CHAIN: ModelConfig[] = [
   { provider: 'openrouter', modelId: 'inclusionai/ling-3.0-flash-fin:free', displayName: 'OpenRouter/Ling-3.0-Flash-Fin' },
   { provider: 'cline', modelId: 'inclusionai/ling-3.0-flash-fin:free', displayName: 'Cline/Ling-3.0-Flash-Fin' },
@@ -23,7 +23,7 @@ export const FALLBACK_CHAIN: ModelConfig[] = [
 ]
 
 // ─────────────────────────────────────────────
-// API 키 관리 및 동시성 상태
+// API key management and concurrency state
 // ─────────────────────────────────────────────
 
 export interface ApiKeyPool {
@@ -32,13 +32,13 @@ export interface ApiKeyPool {
 }
 
 export interface KeyStateInfo {
-  index: number         // 등록된 1-based 인덱스
-  apiKeyHash: string    // 키 끝 8자리
-  active: number        // 현재 처리 중인 인플라이트 요청 수
+  index: number         // Registered 1-based index
+  apiKeyHash: string    // Last 8 characters of the key
+  active: number        // Number of in-flight requests currently being processed
 }
 
 // ─────────────────────────────────────────────
-// OpenAI 규격 입출력 (공통 인터페이스)
+// OpenAI-format input/output (common interface)
 // ─────────────────────────────────────────────
 
 export interface ChatMessage {
@@ -47,7 +47,7 @@ export interface ChatMessage {
 }
 
 export interface ChatRequest {
-  model?: string          // 무시됨 (gateway가 자동 선택)
+  model?: string          // Ignored (the gateway selects automatically)
   messages: ChatMessage[]
   temperature?: number
   max_tokens?: number
@@ -63,7 +63,7 @@ export interface ChatChoice {
 export interface ChatResponse {
   id: string
   object: 'chat.completion'
-  model: string           // 실제 사용된 모델 ID (디버깅용)
+  model: string           // Model ID actually used (for debugging)
   choices: ChatChoice[]
   usage: {
     prompt_tokens: number
@@ -73,30 +73,30 @@ export interface ChatResponse {
 }
 
 // ─────────────────────────────────────────────
-// 에러 관련
+// Errors
 // ─────────────────────────────────────────────
 
 export type ErrorCategory =
-  | 'rpm_exceeded'        // 429, 분당 제한
-  | 'tpm_exceeded'        // 429, 분당 토큰 제한
-  | 'daily_exhausted'     // 429, 일일 할당량 소진 → Supabase 기록
-  | 'context_too_long'    // 400, 컨텍스트 초과
-  | 'output_too_long'     // 400, 출력 초과
-  | 'safety_filter'       // 400/200, 안전 필터 차단
+  | 'rpm_exceeded'        // 429, per-minute limit
+  | 'tpm_exceeded'        // 429, per-minute token limit
+  | 'daily_exhausted'     // 429, daily quota exhausted → recorded in Supabase
+  | 'context_too_long'    // 400, context too long
+  | 'output_too_long'     // 400, output too long
+  | 'safety_filter'       // 400/200, blocked by safety filter
   | 'unauthorized'        // 401
   | 'forbidden'           // 403
   | 'model_not_found'     // 404
   | 'server_overloaded'   // 503
   | 'timeout'             // 504
-  | 'unknown'             // 그 외
+  | 'unknown'             // anything else
 
 export interface GatewayAttempt {
   provider: LLMProvider
   modelId: string
-  apiKeyHash: string      // 끝 8자
+  apiKeyHash: string      // last 8 characters
   httpStatus: number
   errorCategory: ErrorCategory
-  errorSnippet: string    // 에러 메시지 앞 200자
+  errorSnippet: string    // first 200 characters of the error message
   attemptedAt: string     // ISO 8601
 }
 
@@ -105,12 +105,12 @@ export interface GatewayError {
     code: 'GATEWAY_ALL_EXHAUSTED' | 'GATEWAY_AUTH_FAILED' | 'GATEWAY_MODEL_NOT_SUPPORTED'
     message: string
     type: 'gateway_error'
-    attempts: GatewayAttempt[]  // 시도 이력 (디버깅용)
+    attempts: GatewayAttempt[]  // attempt history (for debugging)
   }
 }
 
 // ─────────────────────────────────────────────
-// Supabase: 일일 소진 키 관리
+// Supabase: managing keys exhausted for the day
 // ─────────────────────────────────────────────
 
 export interface QuotaExhaustedRecord {
@@ -118,6 +118,6 @@ export interface QuotaExhaustedRecord {
   model: string
   api_key_hash: string
   exhausted_at: string    // ISO 8601
-  reset_at: string        // ISO 8601 (제공사 기준 자정)
+  reset_at: string        // ISO 8601 (midnight in the provider's timezone)
 }
 ```

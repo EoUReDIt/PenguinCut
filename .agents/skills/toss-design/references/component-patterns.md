@@ -1,138 +1,138 @@
-# 컴포넌트 패턴 — 토스 스타일 구현 스펙
+# Component Patterns — Toss-Style Implementation Specs
 
-토스 디자인 시스템(TDS)의 컴포넌트 동작을 일반 프론트엔드(React/RN/웹)에서 직접 구현할 때 따르는 스펙.
-실제 토스 파트너 환경이면 `@toss/tds-mobile` 패키지를 우선 사용한다.
+Specs to follow when implementing the behavior of Toss Design System (TDS) components yourself in a general frontend (React/RN/web).
+In the actual Toss partner environment, prefer the `@toss/tds-mobile` package.
 
 ## Button
 
-| 속성 | 스펙 |
+| Property | Spec |
 |---|---|
-| size | small / medium / large / xlarge — 어떤 크기든 터치 영역 ≥ 44px |
-| variant | `fill`(포인트 색 채움, 화면당 1개) / `weak`(연한 배경, 보조) |
-| display | inline / block / full(가로 꽉 참 — 하단 CTA용) |
-| 상태 | `loading`(인라인 스피너, 클릭 즉시), `disabled` |
+| size | small / medium / large / xlarge — touch area ≥ 44px at any size |
+| variant | `fill` (filled with the accent color, one per screen) / `weak` (light background, secondary) |
+| display | inline / block / full (full width — for bottom CTAs) |
+| state | `loading` (inline spinner, immediately on click), `disabled` |
 
-- 아이콘 전용 버튼은 `aria-label` 필수.
-- 로딩 중 `aria-busy` 적용, 더블 클릭 방지.
+- Icon-only buttons require an `aria-label`.
+- Apply `aria-busy` while loading and prevent double clicks.
 
-## 하단 고정 CTA (BottomCTA)
+## Fixed bottom CTA (BottomCTA)
 
-화면의 핵심 액션을 하단에 고정하는 패턴.
+A pattern that pins the screen's key action to the bottom.
 
-- 세이프에어리어 패딩 포함 (`env(safe-area-inset-bottom)` / RN SafeAreaView).
-- 키보드가 올라오면 **키보드 바로 위에** 붙는다.
-- 배경에 살짝 그라데이션/배경색을 깔아 콘텐츠와 겹칠 때 가독성 유지.
-- 버튼 2개가 필요하면 좌(weak, 보조)/우(fill, 주) 배치 — 주 버튼이 더 넓게.
-- 스크롤 방향에 따라 숨김/표시하는 동작은 선택 사항.
+- Includes safe-area padding (`env(safe-area-inset-bottom)` / RN SafeAreaView).
+- When the keyboard comes up, it attaches **right above the keyboard**.
+- Lay a subtle gradient/background color behind it to keep it legible when it overlaps content.
+- If two buttons are needed, place left (weak, secondary) / right (fill, primary) — the primary button is wider.
+- Hiding/showing based on scroll direction is optional.
 
-## BottomSheet (바텀시트)
+## BottomSheet
 
-선택 입력·추가 정보·간단한 확인에 사용. **모달보다 바텀시트를 우선** 고려한다 (엄지 접근성).
+Use for choice inputs, extra information, and simple confirmations. **Prefer a bottom sheet over a modal** (thumb reachability).
 
-- 딤(dim) 영역 탭, 뒤로 가기로 **항상 닫을 수 있어야 한다**.
-- 선택 리스트: 현재 선택값에 체크 아이콘, 선택 즉시 닫힘.
-- 헤더(제목) + 리스트/콘텐츠 + (필요시) 하단 CTA 구조.
-- 콘텐츠가 길면 시트 내부 스크롤, 드래그로 확장 허용 가능.
-- **서비스 진입 직후 자동으로 열지 않는다** (다크패턴).
-- 포커스 트랩 적용 (열려 있는 동안 배경 포커스 이동 차단).
+- It must **always be closable** by tapping the dim area or going back.
+- Choice list: check icon on the currently selected value; closes immediately on selection.
+- Structure: header (title) + list/content + (if needed) bottom CTA.
+- If the content is long, scroll inside the sheet; dragging to expand may be allowed.
+- **Never open it automatically right after entering the service** (dark pattern).
+- Apply a focus trap (block focus from moving to the background while open).
 
-## Dialog (다이얼로그)
+## Dialog
 
-바텀시트로 부족한 **중요한 확인**에만 사용.
+Use only for **important confirmations** where a bottom sheet isn't enough.
 
-| 타입 | 버튼 | 용도 |
+| Type | Buttons | Use |
 |---|---|---|
-| Alert | 1개 ("확인") | 완료·상태 변경 알림 |
-| Confirm | 2개 ("닫기" + 행동 버튼) | 파괴적/중요 액션 확인 |
+| Alert | 1 ("확인" OK) | Completion / status-change notice |
+| Confirm | 2 ("닫기" Close + action button) | Confirm destructive/important actions |
 
-- 왼쪽 버튼은 **"닫기"** ("취소" 금지), 오른쪽은 행동 라벨("삭제하기").
-- 파괴적 액션의 확인 버튼은 경고색(`#f04452`).
-- 딤 클릭으로 닫기 허용이 기본. 닫으면 안 되는 경우엔 다이얼로그를 살짝 흔들어(위글) 알려준다.
-- 열릴 때 배경에 `aria-hidden`, 다이얼로그로 포커스 이동.
+- The left button is **"닫기" (Close)** (never "취소" Cancel); the right one is an action label ("삭제하기" Delete).
+- The confirm button for a destructive action uses the warning color (`#f04452`).
+- Closing by clicking the dim area is allowed by default. When it must not close, give the dialog a slight shake (wiggle) to signal that.
+- When it opens, set `aria-hidden` on the background and move focus into the dialog.
 
-## Toast (토스트)
+## Toast
 
-짧은 알림·완료 피드백. 사용자의 흐름을 끊지 않는다.
+Short notices and completion feedback. Doesn't interrupt the user's flow.
 
-- 자동 닫힘: 버튼 없으면 **3초**, 액션 버튼 있으면 **5초**.
-- 위치: 하단 기본. 하단 고정 CTA가 있으면 **CTA 위에** 뜬다.
-- 아이콘(체크 등) + 한 줄 문구 + (선택) 액션 버튼 1개.
-- 접근성: `aria-live="polite"` (긴급하면 assertive).
+- Auto-dismiss: **3 seconds** with no button, **5 seconds** with an action button.
+- Position: bottom by default. If there's a fixed bottom CTA, it appears **above the CTA**.
+- Icon (check, etc.) + one line of copy + (optional) one action button.
+- Accessibility: `aria-live="polite"` (assertive if urgent).
 
-## TextField (입력 필드)
+## TextField
 
-- variant: `box`(기본 사각형) / `line`(밑줄) / `big·hero`(금액 등 주목형 큰 입력).
-- 구성: label + 입력 + help(보조 메시지) + 에러 메시지.
-- 에러 시: 테두리/라벨 경고색 + **긍정형 안내 문구** ("8자 이상 입력해 주세요").
-- `prefix`/`suffix`로 통화 기호·단위 표시 (`₩`, `원`, `%`).
-- 지우기(clear) 버튼, 비밀번호 표시 토글은 우측에.
-- 고정 형식(전화번호, 인증번호)은 분할 입력 + 자동 포커스 이동.
-- 모바일: 용도에 맞는 `inputMode`/`keyboardType` (숫자는 숫자 키패드).
+- variant: `box` (default rectangle) / `line` (underline) / `big·hero` (large, attention-grabbing input for amounts, etc.).
+- Composition: label + input + help (supporting message) + error message.
+- On error: warning color on the border/label + **positive guidance copy** ("8자 이상 입력해 주세요" — "Please enter at least 8 characters").
+- Show currency symbols/units with `prefix`/`suffix` (`₩`, `원`, `%`).
+- Clear button and show-password toggle go on the right.
+- Fixed formats (phone numbers, verification codes) use split inputs + automatic focus advance.
+- Mobile: an `inputMode`/`keyboardType` suited to the purpose (numeric keypad for numbers).
 
-## ListRow (리스트 행)
+## ListRow
 
-left(아이콘/이미지) / contents(텍스트 1~3줄) / right(값·화살표·버튼) 3영역 구조.
+A three-area structure: left (icon/image) / contents (1–3 lines of text) / right (value, arrow, button).
 
-- 행 전체가 탭 영역 (높이 ≥ 48px 권장), 터치 피드백(살짝 어두워짐).
-- 이동 가능한 행은 우측 chevron(>).
-- 텍스트: 1행(제목만) / 2행(제목+설명) / 우측 값 정렬 변형.
-- 구분선은 연하게(`#e5e8eb`) 또는 여백으로 대체.
-- 섹션 헤더(ListHeader): 제목 + (선택) 우측 "전체 보기" 링크.
+- The whole row is the tap target (height ≥ 48px recommended), with touch feedback (slightly darker).
+- Rows that navigate get a chevron (>) on the right.
+- Text: 1 line (title only) / 2 lines (title + description) / right-aligned value variants.
+- Dividers are light (`#e5e8eb`) or replaced with spacing.
+- Section header (ListHeader): title + (optional) a "전체 보기" (See all) link on the right.
 
-## Skeleton (스켈레톤)
+## Skeleton
 
-로딩 중 실제 레이아웃과 비슷한 자리 표시.
+Placeholders resembling the real layout while loading.
 
-- 실제 콘텐츠의 형태(아이콘 원 + 텍스트 바 2줄 등)를 흉내 낸다.
-- 3~5개 반복 + 은은한 shimmer 애니메이션.
-- 로딩 완료 시 레이아웃 시프트가 없어야 한다 (스켈레톤과 실제 행의 높이 일치).
+- Mimic the shape of the real content (icon circle + 2 text bars, etc.).
+- Repeat 3–5 times + a subtle shimmer animation.
+- There must be no layout shift when loading finishes (skeleton and real row heights match).
 
 ## SegmentedControl / Tab
 
-- SegmentedControl: 2~4개 상호배타 옵션 전환 (라디오 의미). `role="radiogroup"`.
-- Tab: 화면 내 콘텐츠 영역 전환. 항목 많으면 가로 스크롤(fluid). `role="tablist"`, 알림 뱃지(red dot) 지원.
-- 둘 다 선택 상태가 색+웨이트로 명확해야 한다.
+- SegmentedControl: switches between 2–4 mutually exclusive options (radio semantics). `role="radiogroup"`.
+- Tab: switches content areas within a screen. With many items, horizontal scroll (fluid). `role="tablist"`, supports notification badges (red dot).
+- In both, the selected state must be clear through color + weight.
 
 ## Switch / Checkbox
 
-- Switch: 즉시 적용되는 on/off. `role="switch"` + `aria-checked`. 라벨과 함께 (무엇을 켜는지).
-- Checkbox: 폼 제출 전 선택. 동의 목록은 "전체 동의" + 개별 항목(필수/선택 구분 뱃지) 패턴.
-- 터치 영역은 라벨 텍스트까지 포함해 44px 이상.
+- Switch: an on/off that applies immediately. `role="switch"` + `aria-checked`. Always with a label (saying what it turns on).
+- Checkbox: selections before submitting a form. Consent lists use the "전체 동의" (Agree to all) + individual items (with required/optional badges) pattern.
+- The touch area, including the label text, is at least 44px.
 
-## Badge (상태 뱃지)
+## Badge (status badge)
 
-- variant: `fill`(진한 강조) / `weak`(연한 배경 + 진한 글자, 기본 권장).
-- 색상은 의미 체계 고정: 파랑=정보/진행, 초록=성공, 빨강=경고/중요, 노랑/주황=대기.
-- 한 화면에 강조 배지 색상 3가지 이상 남발 금지.
+- variant: `fill` (strong emphasis) / `weak` (light background + dark text, the recommended default).
+- Colors follow a fixed meaning system: blue = info/in progress, green = success, red = warning/important, yellow/orange = pending.
+- Don't splash three or more emphasis badge colors on one screen.
 
-## EmptyState / Result (빈 상태·결과 화면)
+## EmptyState / Result
 
-- 구성: figure(이모지/아이콘/일러스트) + title(상황, 해요체) + description(다음 행동) + (선택) 버튼.
-- 성공/실패 결과 화면도 동일 구조 — 실패 화면일수록 재시도 버튼과 친절한 설명 필수.
+- Composition: figure (emoji/icon/illustration) + title (the situation, in haeyo-che) + description (next action) + (optional) button.
+- Success/failure result screens use the same structure — failure screens especially need a retry button and a kind explanation.
 
 ## ProgressBar / Stepper
 
-- 긴 작업(업로드·생성·심사)은 진행률 바(0~1) 또는 단계 스텝퍼로 현재 위치를 보여준다.
-- 진행률 변경은 애니메이션으로 부드럽게.
-- 다단계 폼은 상단에 ProgressStepper (현재 단계 강조, 완료 단계 체크).
+- Long tasks (upload, generation, review) show the current position with a progress bar (0–1) or a step stepper.
+- Animate progress changes smoothly.
+- Multi-step forms get a ProgressStepper at the top (current step emphasized, completed steps checked).
 
-## 반응형·세이프에어리어 (공통)
+## Responsive layout & safe area (common)
 
-- 노치·카메라 홀·홈 바 → 세이프에어리어 패딩 처리 (`env(safe-area-inset-*)`).
-- 실제 픽셀 해상도 기준으로 좌표 계산하지 않는다 — 논리 해상도(뷰포트) 기준 하나로 설계하고 에셋만 1x/2x 대응.
-- 터치 기기 대응: hover에만 의존하는 인터랙션 금지.
-- 테스트: 화면 비율이 다른 기기 2~3종 + 세이프에어리어 큰 기기 1종 + 작은 화면 1종.
+- Notches, camera holes, home bars → handle with safe-area padding (`env(safe-area-inset-*)`).
+- Don't compute coordinates from physical pixel resolution — design against a single logical resolution (viewport) and only provide 1x/2x assets.
+- Touch devices: no interactions that rely only on hover.
+- Testing: 2–3 devices with different aspect ratios + 1 device with a large safe area + 1 small screen.
 
-## 접근성 요약표
+## Accessibility summary
 
-| 컴포넌트 | 필수 처리 |
+| Component | Required handling |
 |---|---|
-| 아이콘 버튼 | `aria-label` |
-| 로딩 버튼 | `aria-busy` |
+| Icon button | `aria-label` |
+| Loading button | `aria-busy` |
 | Switch | `role="switch"`, `aria-checked` |
 | SegmentedControl | `role="radiogroup"` / `radio` |
 | Tab | `role="tablist"` / `tab`, `aria-selected` |
 | Toast | `aria-live` |
-| Dialog/Sheet | 포커스 트랩, 배경 `aria-hidden` |
-| 아코디언 | `aria-expanded` |
-| 장식 이미지 | `alt=""` |
+| Dialog/Sheet | Focus trap, `aria-hidden` on the background |
+| Accordion | `aria-expanded` |
+| Decorative image | `alt=""` |

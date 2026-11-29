@@ -1,8 +1,8 @@
-# Error-Log 함수 명세
+# Error-Log Function Specifications
 
 ## ErrorLogService
 
-이벤트 및 에러를 수집하여 Supabase `error_logs` 테이블에 적재합니다.
+Collects events and errors and loads them into the Supabase `error_logs` table.
 
 ```python
 class ErrorLogService:
@@ -15,18 +15,18 @@ class ErrorLogService:
 
 ## SupabaseLogHandler
 
-Python 표준 `logging.Handler`를 상속받아, 시스템 전역의 `logger.info`, `logger.warning`, `logger.error` 로그를 백그라운드 비동기 큐를 통해 `error_logs` 테이블로 자동 전송합니다.
+Subclasses Python's standard `logging.Handler` so that system-wide `logger.info`, `logger.warning`, and `logger.error` logs are automatically sent to the `error_logs` table through a background async queue.
 
 ```python
 class SupabaseLogHandler(logging.Handler):
     """
-    내부 네트워크(httpx, supabase) 로그 무한 루프 방지 필터링 및
-    백그라운드 큐 워커를 통한 비차단(non-blocking) DB 적재 핸들러
+    Handler that filters internal network (httpx, supabase) logs to prevent infinite loops and
+    loads records into the DB without blocking via a background queue worker
     """
     def emit(self, record: logging.LogRecord) -> None: ...
 ```
 
-## Discord 메시지 형식
+## Discord message format
 
 ```
 [ERROR] 2026-09-22 18:05 KST
@@ -34,12 +34,14 @@ class SupabaseLogHandler(logging.Handler):
 메시지: 토스증권 주문이 거부되었습니다
 컨텍스트: ticker=NVDA, amount=30000
 ```
+(Messages are sent in Korean: "Code: … / Message: The Toss Securities order was rejected / Context: …")
 
-**CRITICAL은 @here 태그 포함:**
+**CRITICAL includes an @here tag:**
 ```
 @here [CRITICAL] GATEWAY_ALL_KEYS_EXHAUSTED
 모든 LLM API 키가 소진되었습니다. 즉시 확인 필요.
 ```
+("All LLM API keys have been exhausted. Check immediately.")
 
 ## Discord Notifier
 

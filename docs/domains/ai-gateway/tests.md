@@ -1,10 +1,10 @@
-﻿# AI-Gateway 테스트 케이스
+# AI-Gateway Test Cases
 
-## KeyRotator 테스트
+## KeyRotator tests
 
 ```typescript
 describe('KeyRotator', () => {
-  test('랜덤 시작점으로 모든 키를 순환한다', () => {
+  test('cycles through all keys from a random starting point', () => {
     const rotator = new KeyRotator([
       { provider: 'cline', keys: ['key1', 'key2', 'key3'] }
     ])
@@ -15,24 +15,24 @@ describe('KeyRotator', () => {
 })
 ```
 
-## CooldownManager 테스트
+## CooldownManager tests
 
 ```typescript
 describe('CooldownManager', () => {
-  test('쿨다운 등록 후 isCoolingDown이 true를 반환한다', () => {
+  test('isCoolingDown returns true after a cooldown is registered', () => {
     const manager = new CooldownManager()
     manager.setCooldown('cline', 'deepseek', 'key1', 60_000, 'test')
     expect(manager.isCoolingDown('cline', 'deepseek', 'key1')).toBe(true)
   })
 
-  test('만료 후 isCoolingDown이 false를 반환한다', async () => {
+  test('isCoolingDown returns false after expiry', async () => {
     const manager = new CooldownManager()
     manager.setCooldown('cline', 'deepseek', 'key1', 10, 'test')  // 10ms
     await new Promise(r => setTimeout(r, 20))
     expect(manager.isCoolingDown('cline', 'deepseek', 'key1')).toBe(false)
   })
 
-  test('404 발생 시 모든 키에 쿨다운 적용', () => {
+  test('applies a cooldown to all keys on a 404', () => {
     const manager = new CooldownManager()
     const allKeys = ['key1', 'key2', 'key3']
     manager.setModelCooldownAllKeys('cline', 'bad-model', allKeys, 86_400_000, '404')
@@ -43,7 +43,7 @@ describe('CooldownManager', () => {
 })
 ```
 
-## ErrorClassifier 테스트
+## ErrorClassifier tests
 
 ```typescript
 describe('ErrorClassifier', () => {
@@ -69,11 +69,11 @@ describe('ErrorClassifier', () => {
 })
 ```
 
-## ProxyService 통합 테스트
+## ProxyService integration tests
 
 ```typescript
 describe('ProxyService', () => {
-  test('1번 키 RPM 429 → 2번 키로 성공', async () => {
+  test('key 1 RPM 429 → succeeds with key 2', async () => {
     const mockAdapter = { call: vi.fn() }
     mockAdapter.call
       .mockResolvedValueOnce({ ok: false, status: 429, errorBody: 'RPM exceeded' })
@@ -86,7 +86,7 @@ describe('ProxyService', () => {
     expect(result).toMatchObject({ choices: expect.any(Array) })
   })
 
-  test('RPD 소진 → Supabase에 기록', async () => {
+  test('RPD exhausted → recorded in Supabase', async () => {
     const mockQuota = { markExhaustedLocal: vi.fn(), isExhaustedLocal: () => false }
     const mockAdapter = { call: vi.fn().mockResolvedValueOnce({
       ok: false, status: 429, errorBody: 'PerDay quota exceeded'
@@ -98,7 +98,7 @@ describe('ProxyService', () => {
     expect(mockQuota.markExhaustedLocal).toHaveBeenCalledOnce()
   })
 
-  test('모든 키/모델 소진 → GATEWAY_ALL_EXHAUSTED 에러', async () => {
+  test('all keys/models exhausted → GATEWAY_ALL_EXHAUSTED error', async () => {
     const mockAdapter = { call: vi.fn().mockResolvedValue({
       ok: false, status: 429, errorBody: 'PerDay quota exceeded'
     })}
@@ -110,7 +110,7 @@ describe('ProxyService', () => {
     expect(result.error.attempts.length).toBeGreaterThan(0)
   })
 
-  test('404 발생 → 모든 키에 쿨다운 적용 후 다음 모델로', async () => {
+  test('404 → cooldown applied to all keys, then next model', async () => {
     const mockCooldown = { isCoolingDown: () => false, setCooldown: vi.fn(), setModelCooldownAllKeys: vi.fn() }
     const mockAdapter = { call: vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 404, errorBody: 'Model not found' })
@@ -121,7 +121,7 @@ describe('ProxyService', () => {
     await service.chat(mockRequest)
 
     expect(mockCooldown.setModelCooldownAllKeys).toHaveBeenCalledOnce()
-    // 두 번째 call은 다음 모델
+    // the second call is the next model
     expect(mockAdapter.call).toHaveBeenCalledTimes(2)
   })
 })

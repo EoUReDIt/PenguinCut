@@ -1,53 +1,53 @@
-# 공통 에러 코드 규칙
+# Common Error Code Rules
 
-## 에러 코드 형식
+## Error code format
 
 ```
 {DOMAIN}_{ERROR_TYPE}
 ```
 
-예시: `GATEWAY_KEY_EXHAUSTED`, `SCREENER_FETCH_FAILED`
+Examples: `GATEWAY_KEY_EXHAUSTED`, `SCREENER_FETCH_FAILED`
 
 ---
 
-## AI-Gateway 에러 코드
+## AI-Gateway error codes
 
-| 코드 | HTTP | 설명 |
+| Code | HTTP | Description |
 |:---|:---:|:---|
-| `GATEWAY_AUTH_FAILED` | 401 | Bearer 토큰 인증 실패 |
-| `GATEWAY_KEY_EXHAUSTED` | 503 | 단일 키 소진 (자동으로 다음 키 시도) |
-| `GATEWAY_ALL_KEYS_EXHAUSTED` | 503 | 모든 키 소진 |
-| `GATEWAY_MODEL_NOT_SUPPORTED` | 400 | 지원하지 않는 모델 |
-| `GATEWAY_UPSTREAM_TIMEOUT` | 504 | LLM 응답 타임아웃 |
+| `GATEWAY_AUTH_FAILED` | 401 | Bearer token authentication failed |
+| `GATEWAY_KEY_EXHAUSTED` | 503 | A single key is exhausted (the next key is tried automatically) |
+| `GATEWAY_ALL_KEYS_EXHAUSTED` | 503 | All keys exhausted |
+| `GATEWAY_MODEL_NOT_SUPPORTED` | 400 | Unsupported model |
+| `GATEWAY_UPSTREAM_TIMEOUT` | 504 | LLM response timeout |
 
 ---
 
-## Analyzer 에러 코드
+## Analyzer error codes
 
 ### Screener
-| 코드 | 설명 |
+| Code | Description |
 |:---|:---|
-| `SCREENER_FETCH_FAILED` | 주식 데이터 수집 실패 |
-| `SCREENER_EMPTY_RESULT` | 스크리닝 결과 없음 |
+| `SCREENER_FETCH_FAILED` | Stock data collection failed |
+| `SCREENER_EMPTY_RESULT` | No screening results |
 
 ### Report
-| 코드 | 설명 |
+| Code | Description |
 |:---|:---|
-| `REPORT_AI_FAILED` | LLM 호출 실패 (gateway 에러 포함) |
-| `REPORT_PARSE_FAILED` | LLM 응답 파싱 실패 |
-| `REPORT_ALREADY_EXISTS` | 해당 날짜 리포트 이미 존재 |
+| `REPORT_AI_FAILED` | LLM call failed (including gateway errors) |
+| `REPORT_PARSE_FAILED` | Failed to parse the LLM response |
+| `REPORT_ALREADY_EXISTS` | A report for that date already exists |
 
 ### Scheduler
-| 코드 | 설명 |
+| Code | Description |
 |:---|:---|
-| `SCHEDULER_JOB_ALREADY_RUNNING` | 이미 실행 중인 배치 잡 |
-| `SCHEDULER_JOB_FAILED` | 배치 잡 실패 |
+| `SCHEDULER_JOB_ALREADY_RUNNING` | The batch job is already running |
+| `SCHEDULER_JOB_FAILED` | Batch job failed |
 
 ---
 
-## 에러 응답 형식
+## Error response format
 
-### Gateway (OpenAI 규격 호환)
+### Gateway (OpenAI-format compatible)
 ```json
 {
   "error": {
@@ -57,8 +57,9 @@
   }
 }
 ```
+(`message` = "All LLM keys have been exhausted" — messages are returned in Korean.)
 
-### Analyzer (FastAPI 기본)
+### Analyzer (FastAPI default)
 ```json
 {
   "detail": {
@@ -68,14 +69,15 @@
   }
 }
 ```
+(`message` = "Failed to collect Yahoo Finance data")
 
 ---
 
-## 알림 기준 (Discord Webhook)
+## Alert criteria (Discord webhook)
 
-| 레벨 | 조건 | 알림 여부 |
+| Level | Condition | Alert? |
 |:---|:---|:---:|
-| `INFO` | 배치 정상 완료 | 선택 |
-| `WARNING` | 일부 종목 분석 실패, 재시도 중 | O |
-| `ERROR` | 배치 전체 실패, 매매 실패 | O (즉시) |
-| `CRITICAL` | 모든 키 소진, 브로커 인증 실패 | O (즉시) |
+| `INFO` | Batch completed normally | Optional |
+| `WARNING` | Some stock analyses failed, retrying | Yes |
+| `ERROR` | Entire batch failed, trade failed | Yes (immediately) |
+| `CRITICAL` | All keys exhausted, broker auth failed | Yes (immediately) |

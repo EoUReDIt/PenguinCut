@@ -1,4 +1,4 @@
-# AI-Gateway 함수 명세
+# AI-Gateway Function Specifications
 
 ## KeyRotator
 
@@ -12,7 +12,7 @@ class KeyRotator {
   }
 
   /**
-   * 해당 키의 사용 시작 기록 (인플라이트 카운트 증가)
+   * Record that the key is in use (increment the in-flight count)
    */
   acquireKey(provider: LLMProvider, apiKey: string): void {
     const k = `${provider}:${apiKey}`
@@ -20,7 +20,7 @@ class KeyRotator {
   }
 
   /**
-   * 해당 키의 사용 완료 기록 (인플라이트 카운트 감소)
+   * Record that the key is done (decrement the in-flight count)
    */
   releaseKey(provider: LLMProvider, apiKey: string): void {
     const k = `${provider}:${apiKey}`
@@ -29,9 +29,9 @@ class KeyRotator {
   }
 
   /**
-   * 유휴 키 우선(Idle-First) 정렬 반환:
-   * 1순위: 미사용 키(active == 0)를 등록된 순서(1번 → 2번 → 3번 ...)대로 배치
-   * 2순위: 사용 중인 키는 active 적은 순(동률 시 등록 순서)으로 뒤에 배치
+   * Return keys sorted idle-first:
+   * 1st: unused keys (active == 0) in registration order (1 → 2 → 3 ...)
+   * 2nd: busy keys after them, fewest active first (ties broken by registration order)
    */
   getKeysForProvider(provider: LLMProvider): string[] {
     const keys = this.pools.get(provider) ?? []
@@ -46,7 +46,7 @@ class KeyRotator {
   }
 
   /**
-   * 디버그/모니터링용 키 상태 목록
+   * Key state list for debugging/monitoring
    */
   getKeyStates(provider: LLMProvider) {
     const keys = this.pools.get(provider) ?? []
@@ -61,11 +61,11 @@ class KeyRotator {
 
 ---
 
-## CooldownManager (인메모리)
+## CooldownManager (in-memory)
 
 ```typescript
 class CooldownManager {
-  private readonly map = new Map<string, number>()  // key → 만료 타임스탬프 ms
+  private readonly map = new Map<string, number>()  // key → expiry timestamp in ms
 
   private buildKey(provider: string, modelId: string, apiKeyHash: string): string {
     return `${provider}:${modelId}:${apiKeyHash}`
@@ -125,7 +125,7 @@ class ErrorClassifier {
 
 ---
 
-## ProxyService (핵심 엔진)
+## ProxyService (core engine)
 
 ```typescript
 class ProxyService {
@@ -137,22 +137,22 @@ class ProxyService {
       const keys = this.rotator.getKeysForProvider(provider)
 
       for (const apiKey of keys) {
-        // 1. 인메모리 쿨다운 확인 (0ms)
+        // 1. Check the in-memory cooldown (0ms)
         if (this.cooldown.isCoolingDown(provider, modelId, apiKey)) continue
 
-        // 2. 일일 소진 Supabase 확인 (인메모리 캐시 경유, 0ms)
+        // 2. Check Supabase daily exhaustion (via the in-memory cache, 0ms)
         if (this.quota.isExhaustedLocal(provider, modelId, apiKey)) continue
 
-        // 3. API 호출
+        // 3. Call the API
         const adapter = this.getAdapter(provider)
         
-        // 동시성 추적: 키 점유 시작
+        // Concurrency tracking: acquire the key
         this.rotator.acquireKey(provider, apiKey)
         let result
         try {
           result = await adapter.call(request, modelId, apiKey)
         } finally {
-          // 동시성 추적: 키 반환
+          // Concurrency tracking: release the key
           this.rotator.releaseKey(provider, apiKey)
         }
 
@@ -160,7 +160,7 @@ class ProxyService {
           return result.response
         }
 
-        // 4. 에러 분류 및 처리
+        // 4. Classify and handle the error
         const category = this.classifier.classify(result.status, result.errorBody)
         attempts.push({ provider, modelId, apiKeyHash: apiKey.slice(-8), httpStatus: result.status, errorCategory: category, errorSnippet: result.errorBody.slice(0, 200), attemptedAt: new Date().toISOString() })
 
@@ -168,35 +168,35 @@ class ProxyService {
           case 'rpm_exceeded':
           case 'tpm_exceeded':
             this.cooldown.setCooldown(provider, modelId, apiKey, 60_000, category)
-            continue  // 다음 유휴 키로 즉시 재시도
+            continue  // retry immediately with the next idle key
 
           case 'daily_exhausted':
-            this.quota.markExhausted(provider, modelId, apiKey)  // Supabase 비동기 기록
-            continue  // 다음 유휴 키로 즉시 재시도
+            this.quota.markExhausted(provider, modelId, apiKey)  // record asynchronously in Supabase
+            continue  // retry immediately with the next idle key
 
           case 'forbidden':
           case 'unauthorized':
             this.cooldown.setCooldown(provider, modelId, apiKey, 3_600_000, category)
-            continue  // 다음 유휴 키로 즉시 재시도
+            continue  // retry immediately with the next idle key
 
           case 'server_overloaded':
           case 'timeout':
           case 'network_error':
             this.cooldown.setCooldown(provider, modelId, apiKey, 30_000, category)
-            continue  // 다음 유휴 키로 즉시 재시도
+            continue  // retry immediately with the next idle key
 
-          default:  // context_too_long, safety_filter 등
-            break  // 다음 모델로 (키 바꿔도 무의미)
+          default:  // context_too_long, safety_filter, etc.
+            break  // move to the next model (changing keys is pointless)
         }
-        break  // 내부 break → 모델 루프의 다음 모델로
+        break  // inner break → next model in the model loop
       }
     }
 
-    // 모든 키 소진
+    // All keys exhausted
     return {
       error: {
         code: 'GATEWAY_ALL_EXHAUSTED',
-        message: '모든 LLM 제공사의 키와 모델이 소진되었습니다',
+        message: '모든 LLM 제공사의 키와 모델이 소진되었습니다' // "Keys and models for every LLM provider are exhausted",
         type: 'gateway_error',
         attempts,
       }
@@ -207,14 +207,14 @@ class ProxyService {
 
 ---
 
-## LLM 어댑터 (OpenAICompatAdapter)
+## LLM adapter (OpenAICompatAdapter)
 
 ```typescript
 class OpenAICompatAdapter implements ILLMAdapter {
   async call(request: ChatRequest, modelId: string, apiKey: string): Promise<AdapterResult> {
-    // 1. HTTP 호출 (타임아웃 제어)
-    // 2. 응답 수신 후 OpenAI 규격 정규화 (choices, usage, finish_reason 안전 보정)
-    // 3. Normalized ChatResponse 반환 (Elysia 422 에러 원천 차단)
+    // 1. HTTP call (with timeout control)
+    // 2. After receiving the response, normalize to the OpenAI format (safely patch choices, usage, finish_reason)
+    // 3. Return the normalized ChatResponse (prevents Elysia 422 errors entirely)
   }
 }
 ```

@@ -1,8 +1,8 @@
-﻿# Report 테스트 케이스
+# Report Test Cases
 
-## 단위 테스트
+## Unit tests
 
-### verdict 집계 알고리즘
+### Verdict aggregation algorithm
 
 ```python
 def test_buy_verdict_when_majority_buy():
@@ -25,28 +25,28 @@ def test_sell_verdict_when_sell_threshold():
     assert verdict == "SELL"
 ```
 
-### 응답 파싱
+### Response parsing
 
 ```python
 def test_parse_valid_llm_response():
-    raw = "인물: 워런 버핏 | 의견: 보유 | 확신도: 7 | 근거: 위대한 기업이나..."
+    raw = "인물: 워런 버핏 | 의견: 보유 | 확신도: 7 | 근거: 위대한 기업이나..."  # "Persona: Warren Buffett | Verdict: HOLD | Confidence: 7 | Reason: A great business, but..."
     votes = parse_llm_response(raw)
     assert len(votes) >= 1
     assert votes[0].persona == "워런 버핏"
     assert votes[0].verdict == "HOLD"
 
 def test_parse_invalid_response_raises():
-    raw = "완전히 잘못된 응답"
+    raw = "완전히 잘못된 응답"  # "A completely invalid response"
     with pytest.raises(ReportParseError):
         parse_llm_response(raw)
 ```
 
-## 통합 테스트 (AI-Gateway Mock)
+## Integration tests (AI-Gateway mock)
 
 ```python
 @pytest.mark.asyncio
 async def test_generate_report_full_flow(mock_ai_client, mock_supabase):
-    mock_ai_client.chat.return_value = "인물: 워런 버핏 | 의견: 매수 | 확신도: 8 | ..."
+    mock_ai_client.chat.return_value = "인물: 워런 버핏 | 의견: 매수 | 확신도: 8 | ..."  # Persona / Verdict: BUY / Confidence
     
     service = ReportService(ai_client=mock_ai_client, supabase=mock_supabase)
     report = await service.generate("NVDA")

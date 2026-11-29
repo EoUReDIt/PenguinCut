@@ -1,7 +1,9 @@
-# 서비스 간 API 스펙 (Source of Truth)
+# Inter-Service API Spec (Source of Truth)
 
-> **중요**: 이 문서는 3개 프로젝트 모두의 인터페이스 계약입니다.
-> 변경 시 이 문서를 먼저 수정하고, 각 프로젝트에 반영하세요.
+> **Important**: This document is the interface contract for all three projects.
+> When something changes, update this document first, then apply the change to each project.
+>
+> Note: user-facing string values in the examples below (messages, labels, Korean names, trend topics) are returned by the services in Korean, so they are shown as-is.
 
 ---
 
@@ -11,7 +13,7 @@
 
 ### POST /v1/chat/completions
 
-OpenAI 규격과 동일합니다.
+Identical to the OpenAI format.
 
 **Request**
 ```json
@@ -50,7 +52,7 @@ OpenAI 규격과 동일합니다.
 }
 ```
 
-**Response (에러)**
+**Response (error)**
 ```json
 {
   "error": {
@@ -60,6 +62,7 @@ OpenAI 규격과 동일합니다.
   }
 }
 ```
+(`message` = "All LLM keys exhausted")
 
 **Headers**
 ```
@@ -69,8 +72,8 @@ Content-Type: application/json
 
 ### GET /v1/trends
 
-실시간 한국 화제 목록을 반환합니다. 동물 대사는 클라이언트가 이 주제를 가지고
-`POST /v1/chat/completions`를 통해 매 턴 생성합니다. 인증 불필요, 30분 CDN 캐시.
+Returns a list of real-time trending topics in Korea. The client generates the animal dialogue every turn from these topics via
+`POST /v1/chat/completions`. No auth required; 30-minute CDN cache.
 
 **Response (200)**
 ```json
@@ -86,19 +89,20 @@ Content-Type: application/json
   "source": "rss+llm"
 }
 ```
+(Example item: keyword "winter snacks"; topic "Is red-bean or custard the best bungeoppang filling?"; context "Now that it's getting cold, even street winter-snack map apps are popular again.")
 
 **Headers**
 ```
 Cache-Control: public, s-maxage=1800, stale-while-revalidate=3600
 ```
 
-`source`는 `rss+llm` / `rss` / `fallback` 중 하나입니다.
+`source` is one of `rss+llm` / `rss` / `fallback`.
 
 ---
 
-## 2. Analyzer 내부 서비스 API
+## 2. Analyzer internal service API
 
-내부 FastAPI 엔드포인트 (외부 노출용이 아님)
+Internal FastAPI endpoints (not intended for external exposure)
 
 ### GET /health
 ```json
@@ -106,7 +110,7 @@ Cache-Control: public, s-maxage=1800, stale-while-revalidate=3600
 ```
 
 ### POST /screener/run
-스크리닝 수동 실행
+Run screening manually
 
 **Response (200)**
 ```json
@@ -121,12 +125,12 @@ Cache-Control: public, s-maxage=1800, stale-while-revalidate=3600
 ```
 
 ### GET /api/screener/roma
-DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 스크레이핑해
-슈퍼인베스터들이 공동 보유한 종목을 반환하는 **두번째 스크리너**. (기본: 보유자 10명 이상)
+The **second screener**: scrapes the DataRoma Grand Portfolio (`https://www.dataroma.com/m/g/portfolio.php?o=c`) and
+returns stocks jointly held by superinvestors. (Default: 10 or more holders)
 
 **Query Parameters**
-- `min_holders`: 최소 보유 투자자 수 (기본: `10`, 범위: `1~200`)
-- `size`: 조회 건수 상한 (기본: `0` = 전체)
+- `min_holders`: minimum number of holding investors (default: `10`, range: `1~200`)
+- `size`: maximum number of results (default: `0` = all)
 
 **Response (200)**
 ```json
@@ -152,15 +156,15 @@ DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 �
 }
 ```
 
-**Error (502)**: 스크레이핑/파싱 실패 시 `DataRoma 스크리너 실행 실패: ...`
+**Error (502)**: on scraping/parsing failure, `DataRoma 스크리너 실행 실패: ...` ("DataRoma screener run failed: ...")
 
 
 ### GET /api/screener/chart/{ticker}
-특정 종목의 일봉 캔들스틱 데이터 및 볼린저 밴드(20일 SMA, ±2 표준편차) 계산 결과 조회
+Fetch daily candlestick data for a stock plus computed Bollinger Bands (20-day SMA, ±2 standard deviations)
 
 **Query Parameters**
-- `range`: 조회 기간 (기본: `6mo`, 선택: `3mo`, `6mo`, `1y`)
-- `interval`: 캔들 주기 (기본: `1d`)
+- `range`: period (default: `6mo`, options: `3mo`, `6mo`, `1y`)
+- `interval`: candle interval (default: `1d`)
 
 **Response (200)**
 ```json
@@ -187,12 +191,13 @@ DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 �
   }
 }
 ```
+(`status_label` = "Middle-band zone"; `status_description` = "Holding a stable trend near the Bollinger Band middle line.")
 
 ### GET /api/screener/logo/{ticker}
-티커별 로고 URL 조회. 우선 Supabase `ticker_logos` 캐시를 조회하고, 캐시에 없으면 토스 스크리너를 탐색해 로고를 찾아 캐시에 저장한 뒤 반환합니다.
+Look up a logo URL per ticker. Checks the Supabase `ticker_logos` cache first; on a miss, searches the Toss screener for the logo, stores it in the cache, and returns it.
 
 **Path Parameters**
-- `ticker`: 종목 티커 (예: `AAPL`)
+- `ticker`: stock ticker (e.g. `AAPL`)
 
 **Response (200)**
 ```json
@@ -203,13 +208,13 @@ DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 �
 }
 ```
 
-`source` 값:
-- `cached`: Supabase 캐시에서 조회됨
-- `toss_lookup`: 토스 조회 후 캐시에 저장되어 반환됨
-- `none`: 로고를 찾지 못함 (`logo_image_url = null`)
+`source` values:
+- `cached`: found in the Supabase cache
+- `toss_lookup`: looked up via Toss, stored in the cache, and returned
+- `none`: no logo found (`logo_image_url = null`)
 
 ### POST /api/screener/logos
-여러 티커 로고를 한 번에 조회합니다. (Supabase 캐시 우선, 미스 시 Toss 폴백)
+Look up logos for several tickers at once. (Supabase cache first, Toss fallback on a miss)
 
 **Request**
 ```json
@@ -230,12 +235,12 @@ DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 �
 ```
 
 ### GET /api/screener/name/{ticker}
-티커별 한글 종목명 조회. Supabase `ticker_logos.korean_name` 캐시를 우선 조회하고,
-캐시에 없으면 토스 검색/주식상세 API로 한글명을 찾아 캐시에 저장한 뒤 반환합니다.
-로고(`ticker_logos`)와 동일한 캐시·워밍업 구조를 공유합니다.
+Look up the Korean company name per ticker. Checks the Supabase `ticker_logos.korean_name` cache first;
+on a miss, finds the Korean name via the Toss search/stock-detail API, stores it in the cache, and returns it.
+Shares the same cache and warm-up structure as the logos (`ticker_logos`).
 
 **Path Parameters**
-- `ticker`: 종목 티커 (예: `BRK.B`, `007660`)
+- `ticker`: stock ticker (e.g. `BRK.B`, `007660`)
 
 **Response (200)**
 ```json
@@ -246,13 +251,13 @@ DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 �
 }
 ```
 
-`source` 값:
-- `cached`: Supabase 캐시에서 조회됨
-- `toss_lookup`: 토스 조회 후 캐시에 저장되어 반환됨
-- `none`: 한글명을 찾지 못함 (`korean_name = null`)
+`source` values:
+- `cached`: found in the Supabase cache
+- `toss_lookup`: looked up via Toss, stored in the cache, and returned
+- `none`: no Korean name found (`korean_name = null`)
 
 ### POST /api/screener/names
-여러 티커 한글명을 한 번에 조회합니다. (Supabase 캐시 우선, 미스 시 Toss 폴백)
+Look up Korean names for several tickers at once. (Supabase cache first, Toss fallback on a miss)
 
 **Request**
 ```json
@@ -272,21 +277,21 @@ DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 �
 }
 ```
 
-> **표시 규칙**: 관리자 화면의 종목명은 모든 메뉴에서 한글명으로 통일합니다.
-> `guru_reports.company_name`, 스크리너 `name` 필드 모두 이 캐시를 기준으로 채워집니다.
+> **Display rule**: company names in the admin UI are shown in Korean across every menu.
+> Both `guru_reports.company_name` and the screener `name` field are populated from this cache.
 
 ### POST /report/generate
-단일 종목 리포트 생성
+Generate a report for a single stock
 
 **Request**
 ```json
 { "ticker": "NVDA" }
 ```
 
-**Response**: [report-schema.md](./report-schema.md) 참조
+**Response**: see [report-schema.md](./report-schema.md)
 
 ### POST /scheduler/trigger
-수동으로 일일 배치 실행 (테스트/긴급 재실행용)
+Run the daily batch manually (for testing / emergency re-runs)
 
 **Request**
 ```json
@@ -304,11 +309,11 @@ DataRoma Grand Portfolio(`https://www.dataroma.com/m/g/portfolio.php?o=c`)를 �
 
 ---
 
-## 3. Supabase 테이블 스키마
+## 3. Supabase table schema
 
-자세한 내용은 [report-schema.md](./report-schema.md) 참조
+See [report-schema.md](./report-schema.md) for details
 
-### reports 테이블
+### reports table
 ```sql
 CREATE TABLE reports (
   id          UUID DEFAULT gen_random_uuid() PRIMARY KEY,

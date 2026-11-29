@@ -1,17 +1,21 @@
-# GeekNews 소개 글
+# GeekNews Introduction Post
 
-대상: news.hada.io (GeekNews)
-형식: **Show GN** — 자기 프로젝트를 소개하는 정식 태그입니다.
-성격: 개발자 커뮤니티. 과장된 마케팅 문구는 반드시 지적받습니다. 만든 이유와 동작 원리를 솔직하게 쓰는 쪽이 훨씬 좋게 반응합니다.
+Target: news.hada.io (GeekNews)
+Format: **Show GN** — the official tag for introducing your own project.
+Nature: developer community. Exaggerated marketing copy will definitely get called out. Writing honestly about why you built it and how it works gets a much better reaction.
 
-## 제목 (하나 선택)
+> GeekNews is a Korean-language community, so the paste-ready copy below stays in Korean. An English translation follows each block for reference — do not post the translation.
+
+## Title (pick one)
 
 1. `Show GN: PenguinCut – 긴 영상을 16:9·9:16 하이라이트로 만들어 주는 브라우저 앱`
+   ("A browser app that turns long videos into 16:9/9:16 highlights")
 2. `Show GN: 영상 편집을 안 하려고 만든 AI 하이라이트 에디터 (100% 브라우저 렌더링)`
+   ("An AI highlight editor I built so I wouldn't have to edit videos (100% in-browser rendering)")
 
-1번이 검색 유입에 유리하고, 2번이 클릭률에 유리합니다. 첫 게시는 1번을 권장합니다.
+Option 1 is better for search traffic; option 2 is better for click-through rate. Option 1 is recommended for the first post.
 
-## 본문
+## Body
 
 ```
 안녕하세요. 긴 영상에서 하이라이트만 뽑아 주는 브라우저 앱 PenguinCut을 만들었습니다.
@@ -43,20 +47,52 @@
 https://penguincut.com
 ```
 
-## 댓글 대응 (미리 준비)
+English translation:
 
-| 예상 질문 | 답변 방향 |
+```
+Hi. I built PenguinCut, a browser app that pulls just the highlights out of long videos.
+
+30 minutes of travel footage, 2 hours of raw wedding video, 90 minutes of a game recording — files I shot and never watched again kept piling up. Opening an editing app and picking cuts was a chore, so I built a tool that "picks just a few of the strongest moments and joins them into a 16:9 or 9:16 highlight".
+
+How it works
+1. The browser samples video frames at a fixed interval. The original file is not uploaded.
+2. The sample frames go to a vision model, which returns candidate dramatic segments as JSON.
+3. It takes 1–3 decisive segments per video, limits each to 1.5–4.5 seconds, removes overlaps, and builds a cut list.
+4. The user reviews the cuts, trims or reorders them, then it renders in the browser with Canvas + MediaRecorder + Web Audio.
+5. The intro, date/place transition bridges, outro, background music, and captions are all added in one go.
+
+Technical points I cared about
+- Original videos stay on the device. Only sample frames and metadata go to the server.
+- Because of Vercel serverless's 4.5MB request limit, the analysis frames are re-sampled ultra-light on a canvas.
+- Rendering also happens in the browser, so server costs don't scale with video length. The trade-off is that long videos depend on device performance.
+- It supports 7 languages (Korean, English, Japanese, Chinese, Spanish, French, German).
+
+Pricing
+The default AI models are free to use, and if you want a different model you can connect your own API key.
+
+It has limits too
+- Videos over an hour take quite a while to sample frames.
+- AI cuts come out short. 1–3 segments per video, under 10 seconds combined, so the intro, bridges, and outro complete it. I chose to keep only the strongest moments rather than extract many.
+- You choose 16:9 or 9:16 when starting a new project. A single project doesn't output both formats at once, and in 9:16 captions and crops are placed to fit each platform's safe area.
+- The cuts the AI picks aren't always right, so it's designed on the assumption that you'll touch them up on the review screen.
+
+https://penguincut.com
+```
+
+## Comment replies (prepared in advance)
+
+| Expected question | How to answer |
 | --- | --- |
-| "서버에서 렌더링하면 안 되나?" | 서버 비용이 영상 길이에 비례해서 무료 티어를 유지할 수 없음. 브라우저 렌더링은 기기 성능을 쓰는 대신 비용이 0 |
-| "AI 모델 뭐 씀?" | AI Gateway를 통해 비전 모델로 프레임을 분석. 모델은 교체 가능하게 설계했고, 자기 키를 넣는 것도 지원 |
-| "개인정보는?" | 원본 파일은 전송하지 않음. 샘플 프레임만 분석에 사용. 렌더링은 로컬 |
-| "세로 영상도 되나?" | 됨. 새 프로젝트에서 9:16을 고르면 쇼츠·릴스·틱톡용으로 렌더링. 가로 원본을 9:16으로 만들 때는 인물 위치(top/center/bottom)를 기준으로 크롭 |
-| "컷이 왜 이렇게 짧나?" | 영상당 1~3구간으로 제한하고 각 구간을 1.5~4.5초로 잘라 가장 강한 것만 남기는 설계. 인트로·브릿지·아웃트로를 붙이면 30초~1분대가 됨 |
-| "유료화 계획은?" | 기본 모델은 무료 유지. 고급 모델이나 대용량 처리에 과금하는 방향을 검토 중 |
-| "오픈소스인가?" | 프론트엔드 저장소는 공개: https://github.com/inpiniti/penguincut |
+| "Why not render on the server?" | Server cost would scale with video length, making the free tier unsustainable. Browser rendering uses the device's power instead, so the cost is zero |
+| "Which AI model do you use?" | Frames are analyzed by a vision model through the AI Gateway. Models are designed to be swappable, and bringing your own key is supported |
+| "What about privacy?" | Original files are not transmitted. Only sample frames are used for analysis. Rendering is local |
+| "Does it do vertical video?" | Yes. Pick 9:16 in a new project to render for Shorts/Reels/TikTok. When turning landscape footage into 9:16, it crops based on the subject's position (top/center/bottom) |
+| "Why are the cuts so short?" | By design: 1–3 segments per video, each trimmed to 1.5–4.5 seconds, keeping only the strongest. With the intro, bridges, and outro it comes to 30 seconds to a minute |
+| "Any plans to monetize?" | The default models stay free. We're considering charging for advanced models or large-volume processing |
+| "Is it open source?" | The frontend repository is public: https://github.com/inpiniti/penguincut |
 
-## 주의
+## Notes
 
-- GeekNews는 자기 홍보를 허용하지만, **첫 댓글에 링크를 또 도배하거나 홍보를 반복하면** 반감을 삽니다. 질문에 답하는 데 집중하세요.
-- 게시 후 2~3시간은 댓글을 계속 확인할 수 있는 시간대에 올리는 게 좋습니다. 평일 오전 10시~11시(한국 시간)가 무난합니다.
-- 같은 내용을 며칠 안에 다시 올리지 마세요.
+- GeekNews allows self-promotion, but **spamming the link again in your first comment or repeating promotion** will annoy people. Focus on answering questions.
+- Post at a time when you can keep checking comments for 2–3 hours afterward. Weekday mornings 10–11 AM (Korea time) work well.
+- Don't repost the same content within a few days.
