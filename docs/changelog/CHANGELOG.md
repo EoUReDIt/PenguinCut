@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Whole-video target length (30 s – 3 min)
-- **Proposal:** 0006 (accepted by owner in chat, option B)   **PR / branch:** `claude/impl-0006-video-length`
+- **Proposal:** 0006 (accepted by owner in chat, option B)   **PR / branch:** [#17](https://github.com/EoUReDIt/PenguinCut/pull/17)
 - **Service(s):** reportist-video
 - **What changed:**
   - new Settings option "Final video length": Auto / 30 s / 1 min / 90 s / 2 min / 3 min, **default 1 min**;

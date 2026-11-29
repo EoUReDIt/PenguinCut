@@ -5,7 +5,7 @@
 | Status | Implemented (on branch, not yet merged to `main`) |
 | Area | `reportist-video` |
 | Proposal PR | [#8](https://github.com/EoUReDIt/PenguinCut/pull/8) |
-| Implementation PR | `claude/impl-0006-video-length` (PR link in the README index) |
+| Implementation PR | [#17](https://github.com/EoUReDIt/PenguinCut/pull/17) |
 | Depends on | 0005 (reference); works better with 0007, 0008 and 0009 |
 
 ## Summary
