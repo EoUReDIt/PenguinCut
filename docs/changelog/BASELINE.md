@@ -62,6 +62,12 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
 - `DEFAULT_GATEWAY_URL` = `VITE_GATEWAY_URL` or `''`. An empty value means same-origin `/v1`, which `reportist-video/vercel.json` rewrites to the **upstream** `seedtick-ai-gateway.vercel.app`.
 - `DEFAULT_ANALYZER_QUEUE_URL` = `VITE_ANALYZER_QUEUE_URL` or the upstream HF Space.
 - The queue is used only when all of these hold: `useQueue`, no BYOK key, `VITE_ANALYZER_QUEUE_ENABLED` is not false, and no cooldown is active.
+- Since 0004, "the queue is enabled" defaults to **off** unless `VITE_ANALYZER_QUEUE_URL` is set (or `VITE_ANALYZER_QUEUE_ENABLED=true`); the Settings toggle overrides this. With no env vars, video analysis calls the gateway directly.
+- Since 0004, the analyzer's `/api/queue/*` accepts:
+  - `Bearer <QUEUE_SECRET>`, or
+  - an `Origin` in `QUEUE_ALLOWED_ORIGINS`, with ≤ `QUEUE_ENQUEUE_RATE_LIMIT` enqueues per IP per minute (default 20; over it → 429).
+
+  Otherwise it returns 401. `redis/exec` returns 404 unless `QUEUE_REDIS_EXEC_ENABLED`, and then needs the secret.
 - BYOK keys live in localStorage under `reportist_user_ai_key_config_v1`.
 - Since 0003, a BYOK config with `transport: 'direct'` (the default for new saves on openrouter/openai/gemini/claude/custom) calls the provider from the browser and never reaches the gateway; `remember: false` keeps it in sessionStorage instead. Configs without `transport` still use the gateway pass-through.
 - Since 0011, no client bundle contains a gateway secret (`DEFAULT_GATEWAY_SECRET` = `''`); `Authorization` is sent only when a self-hoster sets one. The old value is still in git history. **Never copy it.**

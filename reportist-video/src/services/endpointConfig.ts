@@ -86,13 +86,20 @@ export function getAnalyzerQueueUrl(): string {
 }
 
 /**
+ * 제안 0004: 빌드 기본값. VITE_ANALYZER_QUEUE_ENABLED가 있으면 그 값을 따르고,
+ * 없으면 VITE_ANALYZER_QUEUE_URL(자체 배포)이 지정된 경우에만 켠다.
+ * 포크 빌드가 업스트림 소유자의 HF Space를 조용히 호출하지 않게 하기 위함.
+ */
+export const isAnalyzerQueueEnabledByDefault = (): boolean =>
+  parseBoolFlag(env.VITE_ANALYZER_QUEUE_ENABLED, normalizeUrl(env.VITE_ANALYZER_QUEUE_URL) !== '');
+
+/**
  * 분석 대기열 사용 여부. 호스팅 게이트웨이가 꺼져 있으면 대기열도 항상 꺼진다
- * (대기열 워커가 결국 같은 호스팅 AI를 쓰므로).
- * 빌드 기본값: VITE_ANALYZER_QUEUE_ENABLED (기본 true).
+ * (대기열 워커가 결국 같은 호스팅 AI를 쓰므로). 대기열이 꺼져 있으면 분석은 게이트웨이를 직접 호출한다.
  */
 export function isAnalyzerQueueEnabled(): boolean {
   if (!isHostedGatewayEnabled()) return false;
-  return getEndpointOverrides().analyzerQueueEnabled ?? parseBoolFlag(env.VITE_ANALYZER_QUEUE_ENABLED, true);
+  return getEndpointOverrides().analyzerQueueEnabled ?? isAnalyzerQueueEnabledByDefault();
 }
 
 /** 호스팅 게이트웨이를 끈 상태에서 게이트웨이 호출을 시도할 때 던지는 오류 (조용한 폴백 금지) */

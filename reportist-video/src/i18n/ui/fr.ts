@@ -901,7 +901,7 @@ export const uiFr: Record<string, string> = {
   "✅ 연결됨": "✅ Connecté",
   "⚠️ 연결 실패": "⚠️ Échec de connexion",
   "분석 대기열": "File d'analyse",
-  "여러 사람이 동시에 쓸 때 순서대로 분석합니다.": "Analyse à tour de rôle quand beaucoup de personnes l'utilisent en même temps.",
+  "여러 사람이 동시에 쓸 때 순서대로 분석합니다. 직접 배포한 분석 서버가 있을 때만 켜세요.": "Analyse à tour de rôle quand beaucoup de personnes l'utilisent en même temps. À activer seulement si vous hébergez votre propre serveur d'analyse.",
   "대기열 주소": "URL de la file",
   "AI 분석을 쓰려면 다시 켜거나, 로컬 모델(Ollama) 또는 내 API 키 직접 연결을 설정하세요.": "Pour utiliser l'analyse IA, réactivez-la ou configurez un modèle local (Ollama) ou une clé API directe.",
   "AI 백엔드": "Backend IA",

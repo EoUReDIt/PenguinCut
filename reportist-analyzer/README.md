@@ -59,9 +59,10 @@ pytest -v
 - `POST /api/report/generate?ticker={ticker}` : 13인 거장 4단계 리포트 생성 및 DB 저장
 - `POST /api/scheduler/trigger` : 일일 파이프라인 수동 즉시 트리거 (백그라운드 실행 후 즉시 응답, dry_run·force 플래그 지원)
 - `GET /api/scheduler/progress` : 13인 거장 파이프라인 실시간 진행 상태 (단계, n/총, n/13, 경과 시간, 단계별 소요 시간)
+- `/api/queue/*` 접근 제어 (제안 0004): `Authorization: Bearer <QUEUE_SECRET>` 또는 `QUEUE_ALLOWED_ORIGINS`의 `Origin`이 필요하다 (둘 다 없으면 401). Origin 호출의 작업 등록은 IP당 분당 `QUEUE_ENQUEUE_RATE_LIMIT`회 (초과 시 429).
 - `POST /api/queue/jobs` : 범용 작업 대기열 등록 (job_id, queue_position 즉시 반환)
 - `POST /api/queue/video/analyze` : 비디오 AI 분석 작업 대기열 등록 (reportist-video 전용)
 - `GET /api/queue/jobs/{job_id}` : 작업 상태, 진행률(%), 내 앞 대기자 수, 예상 대기 시간 조회
 - `POST /api/queue/jobs/{job_id}/cancel` : 대기 중/처리 중 작업 취소
 - `GET /api/queue/stats` : 대기열 및 워커 현황 통계
-- `POST /api/queue/redis/exec` : 자체 HTTP Redis 명령 실행 (get, set, zadd, zrank 등)
+- `POST /api/queue/redis/exec` : 자체 HTTP Redis 명령 실행 (get, set, zadd, zrank 등). 기본 꺼짐 (404); `QUEUE_REDIS_EXEC_ENABLED=true`와 `QUEUE_SECRET`이 있어야 한다.

@@ -912,7 +912,7 @@ export const uiEn: Record<string, string> = {
   "✅ 연결됨": "✅ Connected",
   "⚠️ 연결 실패": "⚠️ Connection failed",
   "분석 대기열": "Analysis queue",
-  "여러 사람이 동시에 쓸 때 순서대로 분석합니다.": "Analyzes in order when many people use it at once.",
+  "여러 사람이 동시에 쓸 때 순서대로 분석합니다. 직접 배포한 분석 서버가 있을 때만 켜세요.": "Analyzes in order when many people use it at once. Turn on only if you run your own analyzer server.",
   "대기열 주소": "Queue URL",
   "AI 분석을 쓰려면 다시 켜거나, 로컬 모델(Ollama) 또는 내 API 키 직접 연결을 설정하세요.": "To use AI analysis, turn it back on or set up a local model (Ollama) or a direct API key.",
   "AI 백엔드": "AI backend",

@@ -19,6 +19,18 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Analyzer queue off by default; queue routes authenticated
+- **Proposal:** 0004 (accepted by owner in chat; options B + A-guards)   **PR / branch:** [#27](https://github.com/EoUReDIt/PenguinCut/pull/27) `claude/impl-0004-analyzer`
+- **Service(s):** reportist-video, reportist-analyzer
+- **What changed:**
+  - video: the analyzer queue is off unless the build sets `VITE_ANALYZER_QUEUE_URL` (or `VITE_ANALYZER_QUEUE_ENABLED=true`), so analysis goes to the gateway directly and a fork never calls the upstream HF Space by default. The Settings toggle still overrides this;
+  - analyzer: `/api/queue/*` now needs `Bearer QUEUE_SECRET` or an `Origin` from `QUEUE_ALLOWED_ORIGINS` (neither set → 401);
+  - enqueueing from an Origin caller is limited per IP (`QUEUE_ENQUEUE_RATE_LIMIT`, default 20/min → 429);
+  - `redis/exec` is off (404) unless `QUEUE_REDIS_EXEC_ENABLED`, and then needs the secret.
+- **Baseline changed:** yes, §2.9 (queue condition: "`VITE_ANALYZER_QUEUE_ENABLED` is not false" → "the queue is enabled, by default only with an explicit queue URL").
+- **Owner actions (only if keeping a Space):** set `QUEUE_ALLOWED_ORIGINS` on the Space; build the video app with `VITE_ANALYZER_QUEUE_URL`.
+- **Verification:** analyzer `pytest -q`: 198 passed, 1 failed (`test_screener_run_route`, which needs a live external API that the sandbox blocks; it was failing before this change); `ruff check` ✅ on changed files. Video `npm run typecheck` ✅ and `npm run verify:highlights` ✅ (all checks unchanged). Not tested against a live Space.
+
 ### 2026-11-29: Gateway secret removed from client bundles; gateway auth actually enforced
 - **Proposal:** 0011 (accepted by owner in chat)   **PR / branch:** [#26](https://github.com/EoUReDIt/PenguinCut/pull/26) `claude/impl-0011-secrets`
 - **Service(s):** reportist-ai-gateway, reportist-video, reportist-game, reportist-chat
@@ -156,6 +168,5 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 
 | # | Proposal | PR | Would change the baseline? |
 |---|---|---|---|
-| 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0008b | Beat sync + loudness hint (deferred from 0008) | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.5 |
 | 0012 | Cloudflare hosting | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) | 2.9 (rewrite) |

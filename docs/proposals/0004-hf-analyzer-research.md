@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (research — no code change yet) |
+| Status | Implemented (options B + A-guards) |
 | Area | `reportist-analyzer`, `reportist-video` |
-| Proposal PR | this PR |
-| Implementation PR | — |
+| Proposal PR | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) |
+| Implementation PR | [#27](https://github.com/EoUReDIt/PenguinCut/pull/27) |
 | Depends on | 0002 (endpoint config) for the "remove" option |
 
 ## Summary
@@ -87,8 +87,39 @@ A suggested default for this fork:
 
 ## Decision
 
-_Pending (research)._
+Accepted by the owner in chat on 2026-11-29 ("cycle through the PRs"). The fork goes with the suggested default:
+
+- **B now:** the video app's queue is **off by default** unless the build points at its own analyzer. Analysis calls the gateway directly, so a fork never silently sends frames to the upstream owner's Space.
+- **C** is already available: 0001 (Ollama) and 0003 (direct keys) never touch the queue.
+- **A guards anyway:** anyone who keeps or redeploys the Space gets authenticated queue routes. No other change to the stock analyzer.
+- **D (split)** is not done. Reconsider it only if a shared hosted queue is needed.
 
 ## Implementation notes
 
-_Pending._
+**Correction to the findings above:**
+- `/debug/ai-*` already required a Supabase admin (`require_admin`), and `/api/opencode/*` already required `Bearer AI_GATEWAY_SECRET`.
+- The real gap was the whole `/api/queue/*` router, `redis/exec` included.
+- `/debug/yahoo-cookie` and `/api/ip` stay public: they spend no quota and expose no secrets.
+
+**Analyzer** (`app/api/queue_auth.py`, used as a router-level dependency in `app/api/routes/queue.py`):
+- A request passes if it has `Authorization: Bearer <QUEUE_SECRET>` (non-empty, constant-time compare) or an `Origin` listed in `QUEUE_ALLOWED_ORIGINS` (comma-separated, case- and trailing-slash-insensitive).
+- Otherwise it gets 401. With neither set, every request gets 401 (fail-closed).
+- Enqueueing (`POST /jobs`, `POST /video/analyze`) from an Origin caller is limited to `QUEUE_ENQUEUE_RATE_LIMIT` per client IP per minute (default 20; 0 = off; over it → 429 + `Retry-After`).
+  - The client IP is the first `X-Forwarded-For` entry, as in `/api/ip`.
+  - Polling, cancel and stats are not limited.
+  - Callers with the secret skip the limit.
+- `redis/exec` returns 404 unless `QUEUE_REDIS_EXEC_ENABLED=true`, and even then it needs the secret (an allowed Origin is not enough).
+- `/health` and the other routers are unchanged.
+- Tests: `tests/test_queue_auth.py` (new, 11 tests). `tests/test_api_queue.py` now sends a test secret.
+
+**Video** (`src/services/endpointConfig.ts`, `isAnalyzerQueueEnabledByDefault()`):
+- The default is `VITE_ANALYZER_QUEUE_ENABLED` when set; otherwise the queue is on only when `VITE_ANALYZER_QUEUE_URL` is set.
+- The runtime toggle in Settings → AI backend still wins. Turning it on without a URL still uses the upstream Space, which the Settings row shows.
+- The toggle copy now says to turn it on only with your own analyzer server (7 locales).
+- No change to the queue client or polling.
+
+**Owner actions** (only if you keep a Space): set `QUEUE_ALLOWED_ORIGINS` to the video app's origin, and build the video app with `VITE_ANALYZER_QUEUE_URL=<your Space>`. Without the first, the Space returns 401 and the app's existing fallback retries the gateway directly.
+
+**Not done / not tested:**
+- Against a live HF Space.
+- The in-memory queue and the Space's sleep latency are unchanged.

@@ -901,7 +901,7 @@ export const uiDe: Record<string, string> = {
   "✅ 연결됨": "✅ Verbunden",
   "⚠️ 연결 실패": "⚠️ Verbindung fehlgeschlagen",
   "분석 대기열": "Analyse-Warteschlange",
-  "여러 사람이 동시에 쓸 때 순서대로 분석합니다.": "Analysiert der Reihe nach, wenn viele gleichzeitig nutzen.",
+  "여러 사람이 동시에 쓸 때 순서대로 분석합니다. 직접 배포한 분석 서버가 있을 때만 켜세요.": "Analysiert der Reihe nach, wenn viele gleichzeitig nutzen. Nur einschalten, wenn Sie einen eigenen Analyse-Server betreiben.",
   "대기열 주소": "Warteschlangen-URL",
   "AI 분석을 쓰려면 다시 켜거나, 로컬 모델(Ollama) 또는 내 API 키 직접 연결을 설정하세요.": "Um die KI-Analyse zu nutzen, schalte es wieder ein oder richte ein lokales Modell (Ollama) oder einen direkten API-Schlüssel ein.",
   "AI 백엔드": "KI-Backend",

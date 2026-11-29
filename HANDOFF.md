@@ -30,9 +30,13 @@ _Last updated: 2026-11-29._
   - The gateway auth hook is now scoped. It had never run before, so **the gateway's auth is new behavior: deploy it with `GATEWAY_ALLOWED_ORIGINS` set, or browsers get 401.**
   - The owner must rotate the old secret.
 
+- **0004 analyzer queue implemented** (options B + A-guards): [#27](https://github.com/EoUReDIt/PenguinCut/pull/27) on `claude/impl-0004-analyzer`, stacked on 0011.
+  - The video queue is off unless `VITE_ANALYZER_QUEUE_URL` is set.
+  - The analyzer's `/api/queue/*` needs `QUEUE_SECRET` or an Origin in `QUEUE_ALLOWED_ORIGINS` (fail-closed). `redis/exec` is off.
+
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
-- Next: 0004 on top of `claude/impl-0011-secrets`, then 0012 (needs Cloudflare access).
+- Next: 0012 on top of `claude/impl-0004-analyzer` (Cloudflare access is not available to agents: do the config and docs parts only).
 - Suggested order once accepted:
   1. 0011 (security);
   2. 0002 → 0001 / 0003 (AI backend choice);
@@ -44,6 +48,8 @@ _Last updated: 2026-11-29._
 - The old gateway secret is still in git history (removed from the code in 0011). Never copy secret values into docs, commits or PRs.
 - Elysia 1.x hooks on a plugin are **local** by default. Use `{ as: 'scoped' }` (or `'global'`) when a plugin must guard the parent app's routes.
 - Pure functions in `reportist-video` that import `gatewayClient.ts` need `import.meta.env`, so plain `node` can't run them. Load them through Vite SSR (`createServer` + `ssrLoadModule`); 0005's harness does this.
+- `reportist-analyzer` has no venv in a fresh clone: `python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt pytest pytest-asyncio ruff` (`.venv` is gitignored). `test_screener_run_route` fails without access to the Toss API (sandbox network); that is pre-existing.
+- `reportist-analyzer` queue tests must send `QUEUE_SECRET` (monkeypatch `settings`), because `/api/queue/*` is fail-closed.
 - `reportist-chat` and `reportist-game` have no `node_modules` in a fresh clone and use `bun.lock`: run `bun install --frozen-lockfile` before their checks.
 - AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.
 - `gatewayClient.ts`: any new transport (provider, queue change) goes inside `runPrompt()` so both 0009 passes use it.

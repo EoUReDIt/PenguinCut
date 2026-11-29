@@ -3,12 +3,23 @@ Queue & Redis API 엔드포인트 통합 테스트
 """
 import pytest
 from httpx import ASGITransport, AsyncClient
+
+from app.config.settings import settings
 from app.main import app
+
+AUTH = {"Authorization": "Bearer test-queue-secret"}
+
+
+@pytest.fixture(autouse=True)
+def queue_secret(monkeypatch):
+    # 제안 0004: /api/queue/*는 시크릿 또는 허용 Origin이 필요하다
+    monkeypatch.setattr(settings, "QUEUE_SECRET", "test-queue-secret")
+    monkeypatch.setattr(settings, "QUEUE_REDIS_EXEC_ENABLED", True)
 
 
 @pytest.mark.asyncio
 async def test_queue_api_endpoints():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=AUTH) as ac:
         # 1. 작업 등록 (POST /api/queue/jobs)
         res = await ac.post(
             "/api/queue/jobs",
@@ -61,7 +72,7 @@ async def test_queue_api_endpoints():
 
 @pytest.mark.asyncio
 async def test_redis_emulator_endpoints():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=AUTH) as ac:
         # 1. SET
         res = await ac.post("/api/queue/redis/exec", json={"command": "set", "key": "foo", "args": ["bar"]})
         assert res.status_code == 200

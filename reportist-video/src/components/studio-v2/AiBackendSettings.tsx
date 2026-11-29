@@ -304,7 +304,7 @@ export const AiBackendSettings = ({ onChange }: { onChange?: () => void }) => {
           <div className="sv2-settings-row">
             <div className="sv2-settings-row-text">
               <strong>{ui('분석 대기열')}</strong>
-              <span>{ui('여러 사람이 동시에 쓸 때 순서대로 분석합니다.')}</span>
+              <span>{ui('여러 사람이 동시에 쓸 때 순서대로 분석합니다. 직접 배포한 분석 서버가 있을 때만 켜세요.')}</span>
             </div>
             <button
               type="button"

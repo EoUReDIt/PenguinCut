@@ -900,7 +900,7 @@ export const uiEs: Record<string, string> = {
   "✅ 연결됨": "✅ Conectado",
   "⚠️ 연결 실패": "⚠️ Error de conexión",
   "분석 대기열": "Cola de análisis",
-  "여러 사람이 동시에 쓸 때 순서대로 분석합니다.": "Analiza por turnos cuando muchas personas la usan a la vez.",
+  "여러 사람이 동시에 쓸 때 순서대로 분석합니다. 직접 배포한 분석 서버가 있을 때만 켜세요.": "Analiza por turnos cuando muchas personas la usan a la vez. Actívalo solo si tienes tu propio servidor de análisis.",
   "대기열 주소": "URL de la cola",
   "AI 분석을 쓰려면 다시 켜거나, 로컬 모델(Ollama) 또는 내 API 키 직접 연결을 설정하세요.": "Para usar el análisis con IA, vuelve a activarla o configura un modelo local (Ollama) o una clave de API directa.",
   "AI 백엔드": "Backend de IA",
