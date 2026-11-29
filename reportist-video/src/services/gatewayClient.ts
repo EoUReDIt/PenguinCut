@@ -7,6 +7,7 @@ import {
   type ModelPerfMetric,
 } from './modelMetrics.ts';
 import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts';
+import { requestDirectCompletion, shouldUseDirectTransport } from './directProviderClient.ts';
 import { getTargetSegmentPolicy } from './highlightPolicy.ts';
 import {
   enqueueVideoToAnalyzerQueue,
@@ -944,6 +945,40 @@ Format:
     });
     return parseAndValidateSegments(
       rawLocal,
+      roundedDuration,
+      videoId,
+      videoName,
+      metadataDate,
+      latitude,
+      longitude,
+      locationName,
+      highlightMode,
+      targetSeconds
+    );
+  }
+
+  // 제안 0003: 'direct' 키는 공급사 API로 바로 보낸다 (게이트웨이·대기열·시크릿 없음, 호스팅 OFF여도 동작).
+  const directKeyConfig = userApiKeyConfig !== undefined
+    ? userApiKeyConfig
+    : (isByokActive() ? getStoredUserApiKeyConfig() : null);
+  if (shouldUseDirectTransport(directKeyConfig)) {
+    onStreamOpen?.();
+    // 비스트리밍 대기 중에도 탭 복귀 정체 감지가 유료 요청을 끊지 않도록 활동 신호를 보낸다.
+    const heartbeat = setInterval(() => onActivity?.(), 5000);
+    let rawDirect: string;
+    try {
+      rawDirect = await requestDirectCompletion({
+        config: directKeyConfig,
+        messages: [{ role: 'user', content: buildFrameMessageContent(prompt, frames) }],
+        temperature: 0.2,
+        signal,
+      });
+    } finally {
+      clearInterval(heartbeat);
+    }
+    onContentDelta?.(rawDirect, rawDirect);
+    return parseAndValidateSegments(
+      rawDirect,
       roundedDuration,
       videoId,
       videoName,

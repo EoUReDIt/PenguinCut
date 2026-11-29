@@ -17,10 +17,11 @@ _Last updated: 2026-11-29._
 - **0005 eval harness implemented**: [#18](https://github.com/EoUReDIt/PenguinCut/pull/18) on `claude/impl-0005-eval-harness`, stacked on 0006. `npm run verify:highlights` is now part of `reportist-video` verification; run it after any change to the validator, policy or fallback.
 - **0002 hosted gateway toggle implemented**: [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) on `claude/impl-0002-gateway-toggle`, stacked on 0005. All endpoint reads go through `reportist-video/src/services/endpointConfig.ts`; new gateway call sites must use `getGatewayUrl()`/`assertHostedGatewayEnabled()`, not env vars.
 - **0001 local Ollama implemented**: [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) on `claude/impl-0001-ollama`, stacked on 0002. Provider mode `local` (`localAiClient.ts`); local routing runs before the hosted assert, so it works with hosting off. Not tested against a real Ollama.
+- **0003 direct API keys implemented**: `claude/impl-0003-direct-keys`, stacked on 0001. `directProviderClient.ts`; the direct block runs before the hosted assert in `gatewayClient` (like local mode). Not tested against real providers (CORS unverified).
 
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
-- Next: 0003 (direct keys) on top of `claude/impl-0001-ollama`, then 0007 → 0008 → 0009 → 0010 → 0011 → 0004 → 0012.
+- Next: 0007 on top of `claude/impl-0003-direct-keys`, then 0008 → 0009 → 0010 → 0011 → 0004 → 0012.
 - Suggested order once accepted:
   1. 0011 (security);
   2. 0002 → 0001 / 0003 (AI backend choice);
@@ -34,3 +35,4 @@ _Last updated: 2026-11-29._
 - `reportist-chat` and `reportist-game` have no `node_modules` in a fresh clone and use `bun.lock`: run `bun install --frozen-lockfile` before their checks.
 - AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.
 - `reportist-video` verification: `npm run typecheck && npm run verify:highlights`. The harness covers only the deterministic code; still check model behavior manually against `docs/changelog/BASELINE.md` §4.
+- BYOK `transport` missing means **gateway** (legacy configs); only new saves default to `direct`. Read keys via `getStoredUserApiKeyConfig()` (it checks sessionStorage first), never localStorage directly.

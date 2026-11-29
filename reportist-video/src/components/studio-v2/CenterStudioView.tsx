@@ -20,6 +20,7 @@ import {
   isByokActive,
 } from '../../services/userApiKeyService.ts';
 import { getStoredLocalAiConfig, isLocalAiActive } from '../../services/localAiClient.ts';
+import { getDirectEndpoint, shouldUseDirectTransport } from '../../services/directProviderClient.ts';
 import { previewFrame } from '../../services/frameSpec.ts';
 import {
   getStoredAutoSortByRecordedTime,
@@ -1149,10 +1150,17 @@ export const CenterStudioView = (props: StudioV2Props) => {
       return {
         isByok: true,
         label: `${preset.shortName || preset.name} · ${modelLabel}`,
-        tooltip: ui('자체 AI 키 사용 중 · {provider} · {model}', {
-          provider: preset.name,
-          model: modelLabel,
-        }),
+        // 제안 0003: 직접 연결이면 키가 가는 호스트를 함께 보여준다.
+        tooltip: shouldUseDirectTransport(config)
+          ? ui('자체 AI 키 사용 중 · {provider} · {model} · {host} 에 직접 연결', {
+              provider: preset.name,
+              model: modelLabel,
+              host: getDirectEndpoint(config)?.host ?? '',
+            })
+          : ui('자체 AI 키 사용 중 · {provider} · {model}', {
+              provider: preset.name,
+              model: modelLabel,
+            }),
         speedText: null,
         speedTier: null,
         usesTrainingData: false,

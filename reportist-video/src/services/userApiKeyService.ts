@@ -236,41 +236,71 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
 ];
 
-export function getStoredUserApiKeyConfig(): UserApiKeyConfig | null {
+const parseKeyConfig = (raw: string | null): UserApiKeyConfig | null => {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as UserApiKeyConfig;
-    if (parsed && typeof parsed.apiKey === 'string' && parsed.apiKey.trim()) {
-      return parsed;
-    }
+    if (parsed && typeof parsed.apiKey === 'string' && parsed.apiKey.trim()) return parsed;
   } catch {
     // ignore
   }
   return null;
+};
+
+const safeSessionStorage = (): Storage | null => {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+};
+
+/** 제안 0003: "이 기기에 기억"을 끈 키는 sessionStorage에 있으므로 먼저 본다. */
+export function getStoredUserApiKeyConfig(): UserApiKeyConfig | null {
+  const fromSession = parseKeyConfig(safeSessionStorage()?.getItem(STORAGE_KEY) ?? null);
+  if (fromSession) return fromSession;
+  try {
+    return parseKeyConfig(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return null;
+  }
 }
 
 export function setStoredUserApiKeyConfig(config: UserApiKeyConfig): void {
+  const payload: UserApiKeyConfig = {
+    ...config,
+    apiKey: config.apiKey.trim(),
+    model: config.model?.trim() || '',
+    baseUrl: config.baseUrl?.trim(),
+    savedAt: new Date().toISOString(),
+  };
+  const remember = config.remember !== false;
   try {
-    const payload: UserApiKeyConfig = {
-      ...config,
-      apiKey: config.apiKey.trim(),
-      model: config.model?.trim() || '',
-      baseUrl: config.baseUrl?.trim(),
-      savedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    // 한쪽에만 남도록 다른 저장소의 사본은 지운다
+    if (remember) {
+      safeSessionStorage()?.removeItem(STORAGE_KEY);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+      safeSessionStorage()?.setItem(STORAGE_KEY, JSON.stringify(payload));
+    }
   } catch (err) {
-    console.warn('[userApiKeyService] Failed to save API key to localStorage:', err);
+    console.warn('[userApiKeyService] Failed to save API key:', err);
   }
 }
 
 export function clearStoredUserApiKeyConfig(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
+    safeSessionStorage()?.removeItem(STORAGE_KEY);
   } catch (err) {
-    console.warn('[userApiKeyService] Failed to clear API key from localStorage:', err);
+    console.warn('[userApiKeyService] Failed to clear API key:', err);
   }
+}
+
+/** 저장된 키의 전송 경로. 값이 없으면 기존 동작(게이트웨이 경유). */
+export function getKeyTransport(config: UserApiKeyConfig | null | undefined): 'direct' | 'gateway' {
+  return config?.transport === 'direct' ? 'direct' : 'gateway';
 }
 
 /**

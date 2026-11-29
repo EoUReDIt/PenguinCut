@@ -19,6 +19,16 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Direct API keys (BYOK straight to the provider)
+- **Proposal:** 0003 (accepted by owner in chat)   **PR / branch:** `claude/impl-0003-direct-keys`
+- **Service(s):** reportist-video
+- **What changed:**
+  - BYOK keys can go **directly** from the browser to OpenRouter, OpenAI, Gemini, Claude or a custom https endpoint, skipping the gateway, queue and gateway secret; this works with the hosted gateway off;
+  - BYOK settings: Direct / Via gateway, destination note, "Remember on this device" (off = sessionStorage), "Test key";
+  - a rejected key (401/403) is not retried; the log tells the user to check Settings and falls back to local cuts.
+- **Baseline changed:** yes, §2.9 for **new** BYOK saves on supported providers (direct by default). Existing saved keys and gateway-only providers are unchanged.
+- **Verification:** `npm run typecheck` ✅; `npm run verify:highlights` ✅; headless UI + routing check against a mock provider ✅. No real-provider run.
+
 ### 2026-11-29: Local AI provider (Ollama)
 - **Proposal:** 0001 (accepted by owner in chat)   **PR / branch:** [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) `claude/impl-0001-ollama`
 - **Service(s):** reportist-video
@@ -88,7 +98,6 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 
 | # | Proposal | PR | Would change the baseline? |
 |---|---|---|---|
-| 0003 | Direct API keys | [#5](https://github.com/EoUReDIt/PenguinCut/pull/5) | 2.9 |
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0007 | Shot-boundary snapping | [#9](https://github.com/EoUReDIt/PenguinCut/pull/9) | 2.3 |
 | 0008 | Audio-aware cuts | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.3 |

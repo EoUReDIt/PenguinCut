@@ -126,6 +126,13 @@ export interface UserApiKeyConfig {
   model: string;
   baseUrl?: string;
   savedAt?: string;
+  /**
+   * 제안 0003: 'direct' = 브라우저가 공급사 API를 직접 호출 (게이트웨이를 거치지 않음),
+   * 'gateway' = 기존 방식 (X-User-Api-Key 헤더로 게이트웨이 프록시). 없으면 'gateway' (구버전 호환).
+   */
+  transport?: 'direct' | 'gateway';
+  /** false면 sessionStorage에만 보관해 탭을 닫으면 지워진다. 없으면 true (구버전 호환). */
+  remember?: boolean;
 }
 
 export interface ProviderPreset {

@@ -63,6 +63,7 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
 - `DEFAULT_ANALYZER_QUEUE_URL` = `VITE_ANALYZER_QUEUE_URL` or the upstream HF Space.
 - The queue is used only when all of these hold: `useQueue`, no BYOK key, `VITE_ANALYZER_QUEUE_ENABLED` is not false, and no cooldown is active.
 - BYOK keys live in localStorage under `reportist_user_ai_key_config_v1`.
+- Since 0003, a BYOK config with `transport: 'direct'` (the default for new saves on openrouter/openai/gemini/claude/custom) calls the provider from the browser and never reaches the gateway; `remember: false` keeps it in sessionStorage instead. Configs without `transport` still use the gateway pass-through.
 - The client bundle contains a hard-coded gateway secret (see proposal 0011). **Never copy its value.**
 - Since 0002 these defaults come from `src/services/endpointConfig.ts` and can be overridden at runtime (Settings → AI backend, localStorage `reportist_endpoints_v1`). With no override the routing above is unchanged.
 

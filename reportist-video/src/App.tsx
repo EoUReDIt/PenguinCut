@@ -15,6 +15,7 @@ import {
 } from './services/gatewayClient.ts';
 import { HostedGatewayDisabledError, isHostedGatewayEnabled } from './services/endpointConfig.ts';
 import { isLocalAiActive, LocalAiUnavailableError } from './services/localAiClient.ts';
+import { DirectKeyRejectedError } from './services/directProviderClient.ts';
 import { enrichModelMetrics, pickDefaultModel } from './services/modelMetrics.ts';
 import { isByokActive } from './services/userApiKeyService.ts';
 import { cancelVideoAnalysisJob } from './services/analyzerQueueService.ts';
@@ -1319,13 +1320,19 @@ export function App() {
               }
               resetQueueState();
 
-              if (attempt < maxVideoAttempts - 1) {
+              // 제안 0003: 공급사가 키를 거절하면 재시도해도 같으므로 바로 폴백한다.
+              if (attempt < maxVideoAttempts - 1 && !(vidErr instanceof DirectKeyRejectedError)) {
                 addLog(`🔄 [${currentVideo.name}] 백그라운드 지연/연결 정체 감지로 자동 재개합니다 (${attempt + 2}/${maxVideoAttempts})`);
                 await new Promise((r) => setTimeout(r, 600));
               } else {
                 // 2회 실패 시 파이프라인 전체 중단 방지를 위해 스마트 로컬 클라이맥스 자동 대체
                 if (vidErr instanceof LocalAiUnavailableError) {
                   addLog(ui('⚠️ [{name}] 로컬 AI(Ollama)에 연결하지 못해 로컬 규칙으로 컷을 고릅니다. Ollama가 켜져 있는지, OLLAMA_ORIGINS에 이 사이트 주소가 있는지 확인하세요. ({error})', {
+                    name: currentVideo.name,
+                    error: errMsg.slice(0, 120),
+                  }));
+                } else if (vidErr instanceof DirectKeyRejectedError) {
+                  addLog(ui('⚠️ [{name}] AI 공급사가 API 키를 거절해 로컬 규칙으로 컷을 고릅니다. 설정에서 키를 확인하세요. ({error})', {
                     name: currentVideo.name,
                     error: errMsg.slice(0, 120),
                   }));

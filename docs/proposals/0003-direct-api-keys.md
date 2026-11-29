@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Implemented |
 | Area | `reportist-video` (optionally `reportist-ai-gateway`) |
 | Proposal PR | this PR |
-| Implementation PR | — |
+| Implementation PR | `claude/impl-0003-direct-keys` (PR link added after opening) |
 | Depends on | 0002 (gateway OFF state) |
 
 ## Summary
@@ -68,8 +68,31 @@ Let users bring their own API key **without sending it to someone else's gateway
 
 ## Decision
 
-_Pending._
+Accepted by the owner in chat (2026-11-29, "cycle through the PRs").
+
+- **New saves default to `transport: 'direct'`** when the provider supports it: openrouter, openai, gemini, claude, and custom with an `https://` (or localhost `http://`) base URL.
+- **Gateway-only providers** (muse, kimi, grok, deepseek, qwen, glm, minimax) keep the existing gateway pass-through. The settings UI disables "Direct" for them and explains why.
+- **Legacy configs** (saved before 0003, no `transport` field) keep the gateway behavior, so nothing changes for existing users until they save again.
+- **"Remember on this device"** is on by default (as before); off stores the key in `sessionStorage` only.
+- **Claude** uses a Messages-API adapter; **OpenRouter** requests carry `provider.data_collection: "deny"`; **OpenAI** requests omit `temperature` (reasoning models reject it).
+- Step 6 (gateway logging audit): the gateway already masks user keys in logs (first/last 4 chars) and never logs the full key; no gateway change.
 
 ## Implementation notes
 
-_Pending._
+- **`src/services/directProviderClient.ts`** (new):
+  - `DIRECT_BASES` table; `getDirectEndpoint()` returns `{kind, chatUrl, modelsUrl, host}` or `null`; `isAllowedDirectBaseUrl()` enforces https (http only for localhost/127.0.0.1/[::1]);
+  - `requestDirectCompletion()`: one non-streaming call, 120 s timeout, parent abort signal honored; 401/403 → `DirectKeyRejectedError`;
+  - `testDirectKey()`: `GET /models` for the "Test key" button;
+  - `buildDirectRequestBody()` is pure and exported for checks.
+- **`types/gateway.ts`**: `UserApiKeyConfig.transport?: 'direct' | 'gateway'` (missing = gateway), `remember?: boolean` (missing = true).
+- **`userApiKeyService.ts`**: reads `sessionStorage` first, then `localStorage`; saving with `remember: false` writes to session storage and removes the local copy (and vice versa); `clear` clears both; `getKeyTransport()`.
+- **Routing**:
+  - `gatewayClient.analyzeVideoHighlights`: the direct block runs **before** `assertHostedGatewayEnabled()`, so direct BYOK works with hosting off (0002). It skips the queue, sends a 5 s `onActivity` heartbeat (so App's stall watchdog doesn't abort a long paid call) and reuses `parseAndValidateSegments`.
+  - `subtitleRefineService`: direct BYOK calls the provider inside the existing candidate loop; the rule-based early return no longer triggers when direct BYOK is set and hosting is off.
+  - `App.tsx`: no retry on `DirectKeyRejectedError`; logs "the provider rejected your key, check Settings" and uses the local fallback cuts.
+- **UI** (`ModelSelectorModal.tsx`, BYOK tab): Direct / Via gateway choice, destination note ("Your key is sent only to <host>…"), "Remember on this device", "Test key" with result. Studio BYOK badge tooltip shows the direct host. 14 new strings in all 6 locales.
+- **Verification**:
+  - `npm run typecheck` ✅, `npm run verify:highlights` ✅ (10 fixtures, unchanged);
+  - headless check against a mock OpenAI-compatible provider on `localhost:8788`: DeepSeek shows the gateway-only note with Direct disabled; bad key → "HTTP 401", good key → verified; remember off → key only in `sessionStorage`; highlight analysis and subtitle refinement both completed with requests **only** to `localhost:8788` (`Authorization: Bearer`, no `X-User-*` headers, no gateway request); Claude body has `system`, `max_tokens` and base64 image blocks; endpoint table resolved as expected.
+- **Not tested**: real providers (the sandbox blocks them), so each provider's live CORS behavior is unverified. Gemini's OpenAI-compatible layer is the most likely to need a fix.
+

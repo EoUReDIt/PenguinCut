@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, FALLBACK_VIDEO_MODELS } from './gatewayClient.ts';
 import { getStoredUserApiKeyConfig, isByokActive } from './userApiKeyService.ts';
 import { isHostedGatewayEnabled } from './endpointConfig.ts';
 import { getLocalChatCompletionsUrl, getStoredLocalAiConfig, isLocalAiActive } from './localAiClient.ts';
+import { requestDirectCompletion, shouldUseDirectTransport } from './directProviderClient.ts';
 
 export const SUBTITLE_TONE_STORAGE_KEY = 'reportist_video_subtitle_tone';
 export const DEFAULT_SUBTITLE_TONE: SubtitleTone = 'vlog';
@@ -325,9 +326,13 @@ export async function refineSubtitlesWithContext({
   const localConfig = isLocalAiActive() ? getStoredLocalAiConfig() : null;
   const useLocal = Boolean(localConfig?.model);
 
-  // 제안 0002: 호스팅 게이트웨이 OFF면(로컬 모드가 아니면) 네트워크 없이 룰 기반 자막으로 끝낸다.
+  // 제안 0003: 'direct' 키는 공급사로 바로 보낸다 (호스팅 게이트웨이 OFF여도 동작).
+  const storedByok = !localConfig && isByokActive() ? getStoredUserApiKeyConfig() : null;
+  const directConfig = shouldUseDirectTransport(storedByok) ? storedByok : null;
+
+  // 제안 0002: 호스팅 게이트웨이 OFF면(로컬·직접 키가 아니면) 네트워크 없이 룰 기반 자막으로 끝낸다.
   // 로컬 모드인데 모델을 고르지 않은 경우도 같다.
-  if ((!useLocal && !isHostedGatewayEnabled()) || (localConfig && !useLocal)) {
+  if ((!useLocal && !directConfig && !isHostedGatewayEnabled()) || (localConfig && !useLocal)) {
     return Object.fromEntries(
       segments.map((seg) => [seg.id, cleanSubtitleRuleBased(seg.subtitleTitle || seg.reason || '', tone, locale)])
     );
@@ -429,28 +434,42 @@ export async function refineSubtitlesWithContext({
       );
 
       try {
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: customHeaders,
-          body: JSON.stringify({
-            model: candModel,
+        let rawText: unknown;
+        if (directConfig) {
+          rawText = await requestDirectCompletion({
+            config: directConfig,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userPrompt },
             ],
-            temperature: 0.4, // 자연스러운 표현력을 위해 적당한 창의성 부여
-            // P0: 본 분석과 동일하게 데이터 미보관(ZDR) 플래그를 명시한다. 로컬은 외부로 나가지 않으므로 JSON 모드만 요청.
-            ...(useLocal
-              ? { response_format: { type: 'json_object' } }
-              : { data_collection: 'deny', zdr: true }),
-          }),
-          signal: requestController.signal,
-        });
+            temperature: 0.4,
+            signal: requestController.signal,
+            timeoutMs: Math.min(requestTimeoutMs, remainingMs),
+          });
+        } else {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: customHeaders,
+            body: JSON.stringify({
+              model: candModel,
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt },
+              ],
+              temperature: 0.4, // 자연스러운 표현력을 위해 적당한 창의성 부여
+              // P0: 본 분석과 동일하게 데이터 미보관(ZDR) 플래그를 명시한다. 로컬은 외부로 나가지 않으므로 JSON 모드만 요청.
+              ...(useLocal
+                ? { response_format: { type: 'json_object' } }
+                : { data_collection: 'deny', zdr: true }),
+            }),
+            signal: requestController.signal,
+          });
 
-        if (!response.ok) continue;
+          if (!response.ok) continue;
 
-        const data = await response.json();
-        const rawText = data?.choices?.[0]?.message?.content;
+          const data = await response.json();
+          rawText = data?.choices?.[0]?.message?.content;
+        }
         if (!rawText || typeof rawText !== 'string') continue;
 
         // JSON 파싱 시도 (코드블록 제거 지원)
