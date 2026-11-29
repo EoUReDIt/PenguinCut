@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Direct API keys (BYOK straight to the provider)
-- **Proposal:** 0003 (accepted by owner in chat)   **PR / branch:** `claude/impl-0003-direct-keys`
+- **Proposal:** 0003 (accepted by owner in chat)   **PR / branch:** [#21](https://github.com/EoUReDIt/PenguinCut/pull/21) `claude/impl-0003-direct-keys`
 - **Service(s):** reportist-video
 - **What changed:**
   - BYOK keys can go **directly** from the browser to OpenRouter, OpenAI, Gemini, Claude or a custom https endpoint, skipping the gateway, queue and gateway secret; this works with the hosted gateway off;

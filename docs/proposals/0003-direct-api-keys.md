@@ -5,7 +5,7 @@
 | Status | Implemented |
 | Area | `reportist-video` (optionally `reportist-ai-gateway`) |
 | Proposal PR | this PR |
-| Implementation PR | `claude/impl-0003-direct-keys` (PR link added after opening) |
+| Implementation PR | [#21](https://github.com/EoUReDIt/PenguinCut/pull/21) |
 | Depends on | 0002 (gateway OFF state) |
 
 ## Summary

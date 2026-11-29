@@ -17,7 +17,7 @@ _Last updated: 2026-11-29._
 - **0005 eval harness implemented**: [#18](https://github.com/EoUReDIt/PenguinCut/pull/18) on `claude/impl-0005-eval-harness`, stacked on 0006. `npm run verify:highlights` is now part of `reportist-video` verification; run it after any change to the validator, policy or fallback.
 - **0002 hosted gateway toggle implemented**: [#19](https://github.com/EoUReDIt/PenguinCut/pull/19) on `claude/impl-0002-gateway-toggle`, stacked on 0005. All endpoint reads go through `reportist-video/src/services/endpointConfig.ts`; new gateway call sites must use `getGatewayUrl()`/`assertHostedGatewayEnabled()`, not env vars.
 - **0001 local Ollama implemented**: [#20](https://github.com/EoUReDIt/PenguinCut/pull/20) on `claude/impl-0001-ollama`, stacked on 0002. Provider mode `local` (`localAiClient.ts`); local routing runs before the hosted assert, so it works with hosting off. Not tested against a real Ollama.
-- **0003 direct API keys implemented**: `claude/impl-0003-direct-keys`, stacked on 0001. `directProviderClient.ts`; the direct block runs before the hosted assert in `gatewayClient` (like local mode). Not tested against real providers (CORS unverified).
+- **0003 direct API keys implemented**: [#21](https://github.com/EoUReDIt/PenguinCut/pull/21) on `claude/impl-0003-direct-keys`, stacked on 0001. `directProviderClient.ts`; the direct block runs before the hosted assert in `gatewayClient` (like local mode). Not tested against real providers (CORS unverified).
 
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
