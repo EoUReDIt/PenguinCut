@@ -5,7 +5,7 @@
 | Status | Implemented (speech-safe edges; beat sync deferred) |
 | Area | `reportist-video` |
 | Proposal PR | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) |
-| Implementation PR | _pending_ (branch `claude/impl-0008-audio-cuts`) |
+| Implementation PR | [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) |
 | Depends on | — (strongly recommended with 0006) |
 
 ## Summary

@@ -20,7 +20,7 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 ## Unreleased
 
 ### 2026-11-29: Don't cut mid-word (audio-aware cut edges)
-- **Proposal:** 0008 (accepted by owner in chat; beat sync deferred)   **PR / branch:** _pending_ `claude/impl-0008-audio-cuts`
+- **Proposal:** 0008 (accepted by owner in chat; beat sync deferred)   **PR / branch:** [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) `claude/impl-0008-audio-cuts`
 - **Service(s):** reportist-video
 - **What changed:**
   - in story mode, after shot snapping, a cut start or end that lands in the middle of speech or sound moves to a nearby quiet moment (±0.75 s), or the cut is extended up to 2 s to reach one;

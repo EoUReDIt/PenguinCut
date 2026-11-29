@@ -20,7 +20,7 @@ _Last updated: 2026-11-29._
 - **0003 direct API keys implemented**: [#21](https://github.com/EoUReDIt/PenguinCut/pull/21) on `claude/impl-0003-direct-keys`, stacked on 0001. `directProviderClient.ts`; the direct block runs before the hosted assert in `gatewayClient` (like local mode). Not tested against real providers (CORS unverified).
 
 - **0007 shot-boundary snapping implemented**: [#22](https://github.com/EoUReDIt/PenguinCut/pull/22) on `claude/impl-0007-shot-snapping`, stacked on 0003. `shotBoundary.ts` runs after `fitSegmentsToTarget` in `App.tsx`; snap checks live in `src/eval/snapEval.ts` and run with `verify:highlights`.
-- **0008 audio-aware cuts implemented** (speech-safe edges only): _pending PR_ on `claude/impl-0008-audio-cuts`, stacked on 0007. `audioCutAnalysis.ts` runs after the 0007 snap; checks in `src/eval/speechEval.ts`. Beat sync + loudness-to-model are deferred (listed as 0008b in the CHANGELOG Proposed table).
+- **0008 audio-aware cuts implemented** (speech-safe edges only): [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) on `claude/impl-0008-audio-cuts`, stacked on 0007. `audioCutAnalysis.ts` runs after the 0007 snap; checks in `src/eval/speechEval.ts`. Beat sync + loudness-to-model are deferred (listed as 0008b in the CHANGELOG Proposed table).
 
 ### In progress / next
 - Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
