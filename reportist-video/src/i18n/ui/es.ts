@@ -944,5 +944,9 @@ export const uiEs: Record<string, string> = {
   "🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)": "🎞️ Se alinearon {count} bordes de corte con cambios de escena ({hard} cortes duros, {avg} s de desplazamiento medio)",
   "컷을 장면 전환에 맞추기": "Ajustar cortes a cambios de escena",
   "컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).": "Mueve el inicio y el final de cada corte a un cambio de escena cercano o a un momento tranquilo. Se procesa solo en tu dispositivo (desactivado en móvil).",
+  "말이 끊기지 않게 컷을 다듬고 있어요...": "Ajustando los cortes para no interrumpir el habla...",
+  "🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)": "🗣️ Se movieron {count} bordes de corte a momentos de silencio para no cortar el habla ({avg} s de media)",
+  "말 중간에 자르지 않기": "No cortar a mitad de palabra",
+  "컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.": "Si un corte empieza o termina en medio del habla o de un sonido, se mueve a un momento de silencio cercano. Modo historia, se procesa solo en tu dispositivo.",
 };
 

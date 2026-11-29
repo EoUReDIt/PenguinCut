@@ -945,5 +945,9 @@ export const uiDe: Record<string, string> = {
   "🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)": "🎞️ {count} Schnittgrenzen an Szenenwechsel angepasst ({hard} harte Schnitte, im Mittel {avg} s verschoben)",
   "컷을 장면 전환에 맞추기": "Schnitte an Szenenwechsel anpassen",
   "컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).": "Verschiebt Anfang und Ende der Schnitte auf einen nahen Szenenwechsel oder einen ruhigen Moment. Läuft nur auf deinem Gerät (auf Mobilgeräten aus).",
+  "말이 끊기지 않게 컷을 다듬고 있어요...": "Schnitte werden angepasst, damit Sprache nicht abgeschnitten wird...",
+  "🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)": "🗣️ {count} Schnittgrenzen auf ruhige Momente verschoben, damit Sprache nicht abgeschnitten wird (im Mittel {avg} s)",
+  "말 중간에 자르지 않기": "Nicht mitten im Wort schneiden",
+  "컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.": "Beginnt oder endet ein Schnitt mitten in Sprache oder Geräusch, wird er auf einen nahen ruhigen Moment verschoben. Story-Modus, läuft nur auf deinem Gerät.",
 };
 

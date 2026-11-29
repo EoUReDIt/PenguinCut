@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n/index.tsx';
 import { CURRENT_APP_VERSION } from '../../data/appVersion.ts';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock.ts';
 import { getStoredSnapCuts, setStoredSnapCuts } from '../../services/shotBoundary.ts';
+import { getStoredSpeechSafeCuts, setStoredSpeechSafeCuts } from '../../services/audioCutAnalysis.ts';
 import {
   formatDateByPattern,
   getStoredAutoSortByRecordedTime,
@@ -132,6 +133,7 @@ export const StudioV2SettingsModal = ({
   const [targetLength, setTargetLength] = useState<TargetLength>(getStoredTargetLength);
   const [autoSort, setAutoSort] = useState<boolean>(getStoredAutoSortByRecordedTime);
   const [snapCuts, setSnapCuts] = useState<boolean>(getStoredSnapCuts);
+  const [speechSafe, setSpeechSafe] = useState<boolean>(getStoredSpeechSafeCuts);
   const [showDate, setShowDate] = useState<boolean>(getStoredShowDate);
   const [showSubtitle, setShowSubtitle] = useState<boolean>(getStoredShowSubtitle);
   const [showTitle, setShowTitle] = useState<boolean>(showTitleProp);
@@ -153,6 +155,7 @@ export const StudioV2SettingsModal = ({
     setSubtitleTone(getStoredSubtitleTone());
     setAutoSort(getStoredAutoSortByRecordedTime());
     setSnapCuts(getStoredSnapCuts());
+    setSpeechSafe(getStoredSpeechSafeCuts());
     setShowDate(getStoredShowDate());
     setShowSubtitle(getStoredShowSubtitle());
     setShowTitle(showTitlePropRef.current);
@@ -413,6 +416,26 @@ export const StudioV2SettingsModal = ({
                   const next = !snapCuts;
                   setSnapCuts(next);
                   setStoredSnapCuts(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('말 중간에 자르지 않기')}</strong>
+                <span>{ui('컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={speechSafe}
+                data-testid="settings-speech-safe-cuts"
+                aria-label={ui('말 중간에 자르지 않기')}
+                onClick={() => {
+                  const next = !speechSafe;
+                  setSpeechSafe(next);
+                  setStoredSpeechSafeCuts(next);
                   onChange?.();
                 }}
               />

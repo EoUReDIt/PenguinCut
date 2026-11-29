@@ -68,6 +68,16 @@ try {
   }
   if (snapFailed.length > 0) exitCode = 1;
 
+  // 제안 0008: 말 중간 컷 회피 자체 검사 (합성 포락선/PCM)
+  const { runSpeechChecks } = await server.ssrLoadModule('/src/eval/speechEval.ts');
+  const speech = runSpeechChecks();
+  const speechFailed = speech.filter((r) => !r.ok);
+  console.log(`speech-safe cut edges: ${speech.length - speechFailed.length}/${speech.length} checks ✓`);
+  for (const r of speechFailed) {
+    console.log(`    ✗ ${r.name}: got ${JSON.stringify(r.got)} expected ${JSON.stringify(r.expect)}${r.note ? ` (${r.note})` : ''}`);
+  }
+  if (speechFailed.length > 0) exitCode = 1;
+
   if (summary.violations > 0) {
     console.error('\n불변 조건 위반이 있습니다.');
     exitCode = 1;

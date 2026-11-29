@@ -5,6 +5,7 @@
 // - 순수 함수(scoreTransition / detectBoundaries / snapSegments)는 DOM 없이 동작하며
 //   0005 하니스(src/eval/snapEval.ts)에서 검증한다.
 import type { HighlightMode, HighlightSegment } from '../types/video.ts';
+import { restoreTargetBand } from './highlightPolicy.ts';
 
 export const SNAP_CUTS_STORAGE_KEY = 'penguincut_snap_cuts_v1';
 
@@ -137,7 +138,6 @@ export interface SnapOptions {
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const ceil1 = (x: number) => Math.ceil(x * 10 - 1e-6) / 10;
 const floor1 = (x: number) => Math.floor(x * 10 + 1e-6) / 10;
-const totalOf = (segs: ReadonlyArray<HighlightSegment>) => segs.reduce((s, x) => s + x.duration, 0);
 
 /** 컷 최소 길이 (0006 정책의 MIN_FIT_CUT과 같은 1.5초; quick-cut은 길이를 바꾸지 않는다) */
 const MIN_STORY_CUT = 1.5;
@@ -261,21 +261,8 @@ export function snapSegments(
   }
 
   // 0006 목표 길이 보호: 스냅 전엔 ±5% 안이었는데 밖으로 나갔다면 변화가 큰 컷부터 되돌린다
-  if (opts.targetTotalSec && opts.targetTotalSec > 0) {
-    const lower = opts.targetTotalSec * 0.95;
-    const upper = opts.targetTotalSec * 1.05;
-    const before = originals.reduce((s, x) => s + x.duration, 0);
-    const inBand = (t: number) => t >= lower - 1e-6 && t <= upper + 1e-6;
-    if (inBand(before)) {
-      const byImpact = [...movesBySeg.keys()].sort(
-        (a, b) => Math.abs(out[b].duration - originals[b].duration) - Math.abs(out[a].duration - originals[a].duration)
-      );
-      for (const idx of byImpact) {
-        if (inBand(totalOf(out))) break;
-        out[idx] = { ...out[idx], ...originals[idx] };
-        movesBySeg.delete(idx);
-      }
-    }
+  for (const idx of restoreTargetBand(out, originals, movesBySeg.keys(), opts.targetTotalSec)) {
+    movesBySeg.delete(idx);
   }
 
   const moves = [...movesBySeg.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, m]) => m);

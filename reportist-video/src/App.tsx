@@ -84,6 +84,14 @@ import {
   snapSegments,
   type Boundaries,
 } from './services/shotBoundary.ts';
+import {
+  avoidSpeechCuts,
+  decodeClipEnvelope,
+  detectSilenceGaps,
+  getStoredSpeechSafeCuts,
+  isSpeechAnalysisSupported,
+  type SilenceGap,
+} from './services/audioCutAnalysis.ts';
 import { AlertCircle } from 'lucide-react';
 import { useI18n } from './i18n/index.tsx';
 
@@ -1594,6 +1602,44 @@ export function App() {
         } catch (snapErr) {
           if (signal.aborted) throw snapErr;
           console.warn('[shotBoundary] 스냅 생략', snapErr);
+        }
+      }
+      // 제안 0008: 스냅 뒤 컷 시작·끝이 말·소리 한가운데면 가까운 조용한 틈으로 옮긴다 (story 모드).
+      // 둘이 충돌하면 음성이 이긴다. 실패해도 그대로 진행한다.
+      if (
+        rawSegments.length > 0 &&
+        highlightMode !== 'quick-cut' &&
+        getStoredSpeechSafeCuts() &&
+        isSpeechAnalysisSupported()
+      ) {
+        setProgress((prev) => ({ ...prev, statusMessage: ui('말이 끊기지 않게 컷을 다듬고 있어요...') }));
+        try {
+          const gapsById: Record<string, SilenceGap[] | undefined> = {};
+          for (const v of updatedVideos) {
+            if (!v.file || !rawSegments.some((s) => s.sourceVideoId === v.id)) continue;
+            const env = await decodeClipEnvelope(v.file, { signal });
+            if (env) gapsById[v.id] = detectSilenceGaps(env);
+          }
+          const adjusted = avoidSpeechCuts(rawSegments, gapsById, {
+            mode: highlightMode,
+            durationsById: Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+            targetTotalSec,
+          });
+          rawSegments = adjusted.segments;
+          if (adjusted.moves.length > 0) {
+            const avg =
+              adjusted.moves.reduce((sum, m) => sum + Math.abs(m.to - m.from), 0) / adjusted.moves.length;
+            console.debug('[audioCutAnalysis] moves', adjusted.moves);
+            addLog(
+              ui('🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)', {
+                count: adjusted.moves.length,
+                avg: avg.toFixed(2),
+              })
+            );
+          }
+        } catch (speechErr) {
+          if (signal.aborted) throw speechErr;
+          console.warn('[audioCutAnalysis] 음성 회피 생략', speechErr);
         }
       }
       if (rawSegments.length === 0) {

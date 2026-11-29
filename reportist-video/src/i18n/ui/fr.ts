@@ -945,5 +945,9 @@ export const uiFr: Record<string, string> = {
   "🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)": "🎞️ {count} bords de coupe alignés sur des changements de plan ({hard} coupes franches, déplacement moyen {avg} s)",
   "컷을 장면 전환에 맞추기": "Caler les coupes sur les changements de plan",
   "컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).": "Déplace le début et la fin des coupes vers un changement de plan proche ou un moment calme. Traité uniquement sur votre appareil (désactivé sur mobile).",
+  "말이 끊기지 않게 컷을 다듬고 있어요...": "Ajustement des coupes pour ne pas couper la parole...",
+  "🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)": "🗣️ {count} bords de coupe déplacés vers des moments calmes pour ne pas couper la parole (moyenne {avg} s)",
+  "말 중간에 자르지 않기": "Ne pas couper au milieu d'un mot",
+  "컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.": "Si une coupe commence ou finit au milieu de la parole ou d'un son, elle est déplacée vers un moment calme proche. Mode histoire, traité uniquement sur votre appareil.",
 };
 

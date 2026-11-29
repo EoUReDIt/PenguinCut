@@ -85,6 +85,11 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
 - Never: leaves the clip, overlaps another cut from the same video, makes a story cut < 1.5 s, or pushes the total outside `T ± 5 %` if it was inside.
 - Static footage produces no moves. Any decode error → the original cuts.
 
+### 2.12 Speech-safe cut edges (`services/audioCutAnalysis.ts`, since 0008)
+- Setting `penguincut_speech_safe_cuts_v1`, **on by default**. Story mode only; skipped on mobile, without Web Audio, or for files > 600 MB.
+- Runs after §2.11. A story cut edge in sound (not inside a ≥ 0.2 s pause) moves into the nearest pause within ±0.75 s, else the cut is extended up to 2 s to reach one.
+- Same guards as §2.11. Clips with < 15 dB of dynamic range (or no audio) produce no moves. Any decode error → cuts unchanged.
+
 ## 3. Grep checks
 
 Run from `reportist-video/src`. Each line should still match; if one doesn't, either the baseline changed on purpose (update this file) or it's a regression.

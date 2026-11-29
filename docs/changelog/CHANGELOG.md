@@ -19,6 +19,17 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Don't cut mid-word (audio-aware cut edges)
+- **Proposal:** 0008 (accepted by owner in chat; beat sync deferred)   **PR / branch:** _pending_ `claude/impl-0008-audio-cuts`
+- **Service(s):** reportist-video
+- **What changed:**
+  - in story mode, after shot snapping, a cut start or end that lands in the middle of speech or sound moves to a nearby quiet moment (±0.75 s), or the cut is extended up to 2 s to reach one;
+  - the clip's audio is decoded once in the browser (16 kHz envelope);
+  - same guards as 0007 (bounds, no overlap, ≥ 1.5 s, target ±5 %);
+  - Settings → "Don't cut mid-word" (on by default, desktop only, files ≤ 600 MB).
+- **Baseline changed:** yes, a new §2.12 (story cut edges can move or extend by up to 2 s after §2.11). Quick-cut mode, the toggle off, or mobile: unchanged.
+- **Verification:** `npm run typecheck` ✅; `npm run verify:highlights` ✅ (10 fixtures unchanged, snapping 8/8, speech 10/10); real AAC clip in headless Chromium: pauses found exactly ✅.
+
 ### 2026-11-29: Shot-boundary snapping
 - **Proposal:** 0007 (accepted by owner in chat)   **PR / branch:** [#22](https://github.com/EoUReDIt/PenguinCut/pull/22) `claude/impl-0007-shot-snapping`
 - **Service(s):** reportist-video
@@ -110,7 +121,7 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 | # | Proposal | PR | Would change the baseline? |
 |---|---|---|---|
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
-| 0008 | Audio-aware cuts | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.3 |
+| 0008b | Beat sync + loudness hint (deferred from 0008) | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.5 |
 | 0009 | Adaptive frame sampling | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) | 2.1 |
 | 0010 | Cross-video budget | [#12](https://github.com/EoUReDIt/PenguinCut/pull/12) | 2.3 |
 | 0011 | Remove client-side secrets | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) | 2.9 |

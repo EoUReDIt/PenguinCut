@@ -244,3 +244,31 @@ export function fitSegmentsToTarget(
   }
   return result;
 }
+
+/**
+ * 컷 경계 후처리(0007 스냅, 0008 음성 회피)용 목표 길이 보호.
+ * 처리 전 합계가 목표 ±5% 안이었는데 처리 후 밖으로 나갔다면, 길이 변화가 큰 컷부터
+ * 원래 값으로 되돌려 다시 범위 안에 들어오게 한다. `out`을 직접 고치고 되돌린 인덱스를 돌려준다.
+ */
+export function restoreTargetBand(
+  out: HighlightSegment[],
+  originals: ReadonlyArray<Pick<HighlightSegment, 'start' | 'end' | 'duration'>>,
+  changed: Iterable<number>,
+  targetTotalSec: number | undefined
+): number[] {
+  if (!targetTotalSec || targetTotalSec <= 0) return [];
+  const lower = targetTotalSec * 0.95;
+  const upper = targetTotalSec * 1.05;
+  const inBand = (t: number) => t >= lower - 1e-6 && t <= upper + 1e-6;
+  if (!inBand(originals.reduce((sum, x) => sum + x.duration, 0))) return [];
+  const byImpact = [...changed].sort(
+    (a, b) => Math.abs(out[b].duration - originals[b].duration) - Math.abs(out[a].duration - originals[a].duration)
+  );
+  const reverted: number[] = [];
+  for (const idx of byImpact) {
+    if (inBand(totalOf(out))) break;
+    out[idx] = { ...out[idx], start: originals[idx].start, end: originals[idx].end, duration: originals[idx].duration };
+    reverted.push(idx);
+  }
+  return reverted;
+}

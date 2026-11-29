@@ -956,5 +956,9 @@ export const uiEn: Record<string, string> = {
   "🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)": "🎞️ Aligned {count} cut edges to scene changes ({hard} hard cuts, {avg}s average move)",
   "컷을 장면 전환에 맞추기": "Snap cuts to scene changes",
   "컷 시작·끝을 가까운 장면 전환이나 움직임이 적은 순간으로 옮겨요. 내 기기에서만 처리돼요 (모바일에서는 꺼져요).": "Moves cut starts and ends to a nearby scene change or a calm moment. Runs only on your device (off on mobile).",
+  "말이 끊기지 않게 컷을 다듬고 있어요...": "Trimming cuts so speech isn't cut off...",
+  "🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)": "🗣️ Moved {count} cut edges to quiet moments so speech isn't cut off ({avg}s average)",
+  "말 중간에 자르지 않기": "Don't cut mid-word",
+  "컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.": "If a cut starts or ends in the middle of speech or sound, it moves to a nearby quiet moment. Story mode, processed only on your device.",
 };
 
