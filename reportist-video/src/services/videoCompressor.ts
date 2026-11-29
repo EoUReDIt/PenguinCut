@@ -210,6 +210,12 @@ export interface MediaFrameSource {
   file?: File | Blob | null;
 }
 
+/** 제안 0009: 타임스탬프·해상도를 직접 지정할 때 (2단계 분석의 1차/2차 프레임) */
+export interface FrameSamplingOverride {
+  timestamps?: number[];
+  targetWidth?: number;
+}
+
 // 분석용 주요 프레임 다중 이미지 추출
 // 하드웨어 디코더/캔버스 자원 경합을 막기 위해 추출 구간만 동시성 슬롯으로 직렬화한다.
 // 슬롯 대기 중에는 onWaiting(true)를 호출해 UI가 "추출 대기 중"을 표시할 수 있게 한다.
@@ -219,7 +225,8 @@ export async function extractVideoFramesForAnalysis(
   onProgress?: (progressPercent: number) => void,
   rotation = 0,
   highlightMode: HighlightMode = 'story',
-  onWaiting?: (waiting: boolean) => void
+  onWaiting?: (waiting: boolean) => void,
+  override?: FrameSamplingOverride
 ): Promise<ExtractedFrame[]> {
   await acquireFrameExtractionSlot(onWaiting);
   try {
@@ -228,7 +235,8 @@ export async function extractVideoFramesForAnalysis(
       totalDuration,
       onProgress,
       rotation,
-      highlightMode
+      highlightMode,
+      override
     );
   } finally {
     releaseFrameExtractionSlot();
@@ -242,7 +250,8 @@ async function extractVideoFramesForAnalysisInternal(
   totalDuration: number,
   onProgress?: (progressPercent: number) => void,
   rotation = 0,
-  highlightMode: HighlightMode = 'story'
+  highlightMode: HighlightMode = 'story',
+  override?: FrameSamplingOverride
 ): Promise<ExtractedFrame[]> {
   const { url, file } =
     typeof source === 'string' ? { url: source, file: null } : source;
@@ -257,14 +266,16 @@ async function extractVideoFramesForAnalysisInternal(
       : 14;
   const safeDuration =
     Number.isFinite(totalDuration) && totalDuration > 0 ? Math.max(0.5, totalDuration) : 3.0;
-  const timestamps = calculateSampleTimestamps(safeDuration, maxFrameCount, highlightMode);
+  const timestamps = normalizeOverrideTimestamps(override?.timestamps, safeDuration) ??
+    calculateSampleTimestamps(safeDuration, maxFrameCount, highlightMode);
+  const defaultWidth = highlightMode === 'quick-cut' ? 340 : 420;
 
   // 1순위: WebCodecs 키프레임 디코딩
   if (file && isWebCodecsKeyframeDecodeAvailable()) {
     try {
       const decoded = await decodeKeyframesNearTimes(file, timestamps, {
         // 1초 컷 모드는 프레임이 많아지는 대신 해상도/화질을 낮춰 요청 본문을 안전하게 유지한다.
-        targetWidth: highlightMode === 'quick-cut' ? 340 : 420,
+        targetWidth: override?.targetWidth ?? defaultWidth,
         jpegQuality: highlightMode === 'quick-cut' ? 0.55 : 0.65,
         timeoutMs: 15_000,
         rotationOffset: rotation,
@@ -281,7 +292,16 @@ async function extractVideoFramesForAnalysisInternal(
   }
 
   // 2순위(폴백): <video preload='metadata'> 기반
-  return extractFramesWithVideoElement(url, safeDuration, onProgress, rotation, highlightMode);
+  return extractFramesWithVideoElement(url, safeDuration, onProgress, rotation, highlightMode, override);
+}
+
+function normalizeOverrideTimestamps(timestamps: number[] | undefined, duration: number): number[] | null {
+  if (!timestamps || timestamps.length === 0) return null;
+  const clean = timestamps
+    .filter((t) => Number.isFinite(t))
+    .map((t) => Math.round(Math.min(Math.max(0, t), Math.max(0, duration - 0.05)) * 10) / 10);
+  const unique = Array.from(new Set(clean)).sort((a, b) => a - b);
+  return unique.length > 0 ? unique : null;
 }
 
 async function extractFramesWithVideoElement(
@@ -289,7 +309,8 @@ async function extractFramesWithVideoElement(
   totalDuration: number,
   onProgress?: (progressPercent: number) => void,
   rotation = 0,
-  highlightMode: HighlightMode = 'story'
+  highlightMode: HighlightMode = 'story',
+  override?: FrameSamplingOverride
 ): Promise<ExtractedFrame[]> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -330,7 +351,7 @@ async function extractFramesWithVideoElement(
 
         // 시각 분석에 최적화된 저해상도 설정 (1초 컷 모드는 프레임 수가 많아 조금 더 압축)
         const isQuickCutMode = highlightMode === 'quick-cut';
-        const targetWidth = isQuickCutMode ? 340 : 420;
+        const targetWidth = override?.targetWidth ?? (isQuickCutMode ? 340 : 420);
         const jpegQuality = isQuickCutMode ? 0.55 : 0.65;
         const aspectRatio = (video.videoHeight || 360) / (video.videoWidth || 640);
         const targetHeight = Math.max(2, Math.round((targetWidth * aspectRatio) / 2) * 2);
@@ -344,7 +365,9 @@ async function extractFramesWithVideoElement(
           : IS_MOBILE_DEVICE
           ? 10
           : 14;
-        const timestamps = calculateSampleTimestamps(duration, maxFrameCount, highlightMode);
+        const timestamps =
+          normalizeOverrideTimestamps(override?.timestamps, duration) ??
+          calculateSampleTimestamps(duration, maxFrameCount, highlightMode);
         const frames: ExtractedFrame[] = [];
 
         for (let i = 0; i < timestamps.length; i++) {

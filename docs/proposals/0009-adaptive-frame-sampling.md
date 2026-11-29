@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Implemented |
 | Area | `reportist-video` |
-| Proposal PR | this PR |
-| Implementation PR | — |
+| Proposal PR | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) |
+| Implementation PR | `claude/impl-0009-two-pass` |
 | Depends on | — (needed for good results with 0006 on long clips) |
 
 ## Summary
@@ -54,8 +54,32 @@ Long clips get real coverage without sending hundreds of images.
 
 ## Decision
 
-_Pending._
+Accepted by the owner in chat on 2026-11-29 ("cycle through the PRs"). Plan steps 1–5 are done, with these changes:
+
+- **Story mode only.** Quick-cut already samples densely (24 frames) for ~1 s cuts; a scan pass adds cost without helping the montage.
+- **Open question answered: pass 1 skips the analyzer queue.** It goes straight to local / direct key / gateway; pass 2 uses the queue as before. The queue (0004) needs no protocol change.
+- **Pass 1 reuses the `{"segments":[…]}` answer shape** (`start`, `end`, `score`, `reason`), so the existing transport (streaming, non-stream fallback, empty-answer retries) validates it unchanged.
+- **Failure → single pass, not an error.** If pass 1 fails or returns no usable region, analysis continues on the coarse frames (up to 32 at 384 px, more coverage than the old 14). Errors that need a settings change (hosting off, key rejected, Ollama down) are still raised immediately.
+- **Long-form coverage guard (0006).** If the picked regions together are shorter than 1.3 × the target's max budget, they are widened, so a 3-minute target can still be filled.
+- **Pre-filter: only keyframe-collapse dedupe** (frames < 0.25 s apart or with identical images). The perceptual-hash and blur filters are deferred: the coarse pass is already ≤ 32 small frames.
+- **Cache key is file name + size + mtime + model + K**, kept in memory for the tab's lifetime, not a content hash (hashing a multi-GB file costs more than the request it saves).
+- Ollama: `prepareLocalFrames` (0001) already caps the frame count and size for both passes.
 
 ## Implementation notes
 
-_Pending._
+- `src/services/twoPassSampling.ts` (new, pure functions):
+  - `shouldUseTwoPassSampling` (story, > 60 s, toggle on);
+  - `calculateCoarseTimestamps`: N1 = clamp(round(d / 10), 12, 32), 16 on mobile;
+  - `getRegionCount`: K = 3, or clamp(ceil(maxCount / 2), 3, 6) with a target length;
+  - `parseScanRegions`: drops invalid items, clamps, top K by score, pads each to ≥ 8 s, merges overlaps;
+  - `ensureRegionCoverage`, `calculateRegionTimestamps` (a floor of 4 frames per region, the rest split by length, ≤ 36 frames, ≤ 18 on mobile), `dedupeFrames`;
+  - `buildScanPrompt`, `buildRegionNote` (added to the pass-2 prompt), and the in-memory scan cache.
+- `gatewayClient.ts`: the transport (local → direct → hosted assert → queue → gateway) is now one `runPrompt()` used by both passes. `analyzeVideoHighlights` takes `refineFrames`, `scanCacheFileKey` and `onTwoPass` (`scan` / `refine` / `fallback` events).
+- `videoCompressor.ts`: `extractVideoFramesForAnalysis` takes an optional `{timestamps, targetWidth}` override, used in both the WebCodecs and `<video>` paths.
+- `App.tsx`: for long story clips it extracts the coarse frames first, passes a `refineFrames` callback, and logs "Scanning…" / "Picked N promising sections…" / "Scan failed, single pass".
+- Settings → "Analyze long videos in two passes" (`penguincut_two_pass_sampling_v1`, **on by default**), i18n in 6 locales.
+- `src/eval/twoPassEval.ts`: 18 checks, run by `npm run verify:highlights`:
+  - 12 pure checks;
+  - 6 orchestration checks that run the real `analyzeVideoHighlights` with a stubbed `fetch` and a dummy direct key: request order and frame counts, frames inside the regions, cache skip, network failure and empty-scan fallbacks, ≤ 60 s single request.
+  - The eval caught a real bug: on mobile, rounding overshot the 18-frame cap and starved the last region. Fixed with the per-region floor.
+- Real-decoder check: a 90 s ffmpeg clip in headless Chromium. The coarse pass gave 12 frames at 384 px in 39 ms; the fine pass gave 15 frames at 420 px, all inside the two requested regions. **Not tried against a live model.** Whether the scan picks good regions is to be measured with the 0005 harness once there are real clips and a key.

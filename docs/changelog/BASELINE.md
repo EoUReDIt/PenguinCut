@@ -90,6 +90,12 @@ The prompt asks the model to act as an "elite cinematic video director" and retu
 - Runs after §2.11. A story cut edge in sound (not inside a ≥ 0.2 s pause) moves into the nearest pause within ±0.75 s, else the cut is extended up to 2 s to reach one.
 - Same guards as §2.11. Clips with < 15 dB of dynamic range (or no audio) produce no moves. Any decode error → cuts unchanged.
 
+### 2.13 Two-pass frame sampling (`services/twoPassSampling.ts`, since 0009)
+- Setting `penguincut_two_pass_sampling_v1`, **on by default**. Story mode and clips > 60 s only; otherwise §2.1 applies unchanged.
+- Pass 1: N1 = clamp(round(duration / 10), 12, 32) frames (16 on mobile) at 384 px across the whole clip; the model returns K regions (3, or up to 6 with a target length) in the usual `segments` shape. Not sent through the analyzer queue.
+- Pass 2: ≤ 36 frames (18 on mobile) at the normal width, only inside the regions (each ≥ 8 s, widened to ≥ 1.3 × the target's max budget). The story prompt says the frames come from those regions.
+- A failed or empty pass 1 → one pass on the coarse frames (log line). Hosting off, a rejected key or Ollama down still fail immediately. A pass-1 result is reused for the same file + model + K within the tab.
+
 ## 3. Grep checks
 
 Run from `reportist-video/src`. Each line should still match; if one doesn't, either the baseline changed on purpose (update this file) or it's a regression.

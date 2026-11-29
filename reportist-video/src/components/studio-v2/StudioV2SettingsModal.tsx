@@ -15,6 +15,7 @@ import { CURRENT_APP_VERSION } from '../../data/appVersion.ts';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock.ts';
 import { getStoredSnapCuts, setStoredSnapCuts } from '../../services/shotBoundary.ts';
 import { getStoredSpeechSafeCuts, setStoredSpeechSafeCuts } from '../../services/audioCutAnalysis.ts';
+import { getStoredTwoPassSampling, setStoredTwoPassSampling } from '../../services/twoPassSampling.ts';
 import {
   formatDateByPattern,
   getStoredAutoSortByRecordedTime,
@@ -134,6 +135,7 @@ export const StudioV2SettingsModal = ({
   const [autoSort, setAutoSort] = useState<boolean>(getStoredAutoSortByRecordedTime);
   const [snapCuts, setSnapCuts] = useState<boolean>(getStoredSnapCuts);
   const [speechSafe, setSpeechSafe] = useState<boolean>(getStoredSpeechSafeCuts);
+  const [twoPass, setTwoPass] = useState<boolean>(getStoredTwoPassSampling);
   const [showDate, setShowDate] = useState<boolean>(getStoredShowDate);
   const [showSubtitle, setShowSubtitle] = useState<boolean>(getStoredShowSubtitle);
   const [showTitle, setShowTitle] = useState<boolean>(showTitleProp);
@@ -156,6 +158,7 @@ export const StudioV2SettingsModal = ({
     setAutoSort(getStoredAutoSortByRecordedTime());
     setSnapCuts(getStoredSnapCuts());
     setSpeechSafe(getStoredSpeechSafeCuts());
+    setTwoPass(getStoredTwoPassSampling());
     setShowDate(getStoredShowDate());
     setShowSubtitle(getStoredShowSubtitle());
     setShowTitle(showTitlePropRef.current);
@@ -436,6 +439,26 @@ export const StudioV2SettingsModal = ({
                   const next = !speechSafe;
                   setSpeechSafe(next);
                   setStoredSpeechSafeCuts(next);
+                  onChange?.();
+                }}
+              />
+            </div>
+
+            <div className="sv2-settings-row">
+              <div className="sv2-settings-row-text">
+                <strong>{ui('긴 영상은 두 번 나눠 분석하기')}</strong>
+                <span>{ui('1분이 넘는 영상은 먼저 전체를 훑어 유망한 구간을 고른 뒤, 그 구간만 자세히 분석해요. 스토리 모드에서 AI 요청이 한 번 더 들어가요.')}</span>
+              </div>
+              <button
+                type="button"
+                className="sv2-switch"
+                data-on={twoPass}
+                data-testid="settings-two-pass"
+                aria-label={ui('긴 영상은 두 번 나눠 분석하기')}
+                onClick={() => {
+                  const next = !twoPass;
+                  setTwoPass(next);
+                  setStoredTwoPassSampling(next);
                   onChange?.();
                 }}
               />

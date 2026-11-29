@@ -948,5 +948,11 @@ export const uiEs: Record<string, string> = {
   "🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)": "🗣️ Se movieron {count} bordes de corte a momentos de silencio para no cortar el habla ({avg} s de media)",
   "말 중간에 자르지 않기": "No cortar a mitad de palabra",
   "컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.": "Si un corte empieza o termina en medio del habla o de un sonido, se mueve a un momento de silencio cercano. Modo historia, se procesa solo en tu dispositivo.",
+  "긴 영상은 두 번 나눠 분석하기": "Analizar videos largos en dos pasadas",
+  "1분이 넘는 영상은 먼저 전체를 훑어 유망한 구간을 고른 뒤, 그 구간만 자세히 분석해요. 스토리 모드에서 AI 요청이 한 번 더 들어가요.": "Los videos de más de 1 minuto se recorren primero para elegir las partes prometedoras y luego solo esas partes se analizan en detalle. En modo historia añade una solicitud de IA más.",
+  "🔭 [{name}] 긴 영상이라 먼저 전체를 훑어보고 있어요 ({frames}장)": "🔭 [{name}] Video largo: primero se recorre completo ({frames} fotogramas)",
+  "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요": "🔎 [{name}] Se eligieron {count} partes prometedoras; se analizan en detalle con {frames} fotogramas",
+  "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요 (이전 훑어보기 결과 사용)": "🔎 [{name}] Se eligieron {count} partes prometedoras; se analizan en detalle con {frames} fotogramas (usando el recorrido anterior)",
+  "ℹ️ [{name}] 훑어보기에 실패해 한 번에 분석해요": "ℹ️ [{name}] Falló el recorrido; se analiza en una sola pasada",
 };
 

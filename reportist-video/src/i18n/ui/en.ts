@@ -960,5 +960,11 @@ export const uiEn: Record<string, string> = {
   "🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)": "🗣️ Moved {count} cut edges to quiet moments so speech isn't cut off ({avg}s average)",
   "말 중간에 자르지 않기": "Don't cut mid-word",
   "컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.": "If a cut starts or ends in the middle of speech or sound, it moves to a nearby quiet moment. Story mode, processed only on your device.",
+  "긴 영상은 두 번 나눠 분석하기": "Analyze long videos in two passes",
+  "1분이 넘는 영상은 먼저 전체를 훑어 유망한 구간을 고른 뒤, 그 구간만 자세히 분석해요. 스토리 모드에서 AI 요청이 한 번 더 들어가요.": "Videos over 1 minute are scanned first to pick promising sections, then only those sections are analyzed in detail. Adds one extra AI request in story mode.",
+  "🔭 [{name}] 긴 영상이라 먼저 전체를 훑어보고 있어요 ({frames}장)": "🔭 [{name}] Long video: scanning the whole thing first ({frames} frames)",
+  "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요": "🔎 [{name}] Picked {count} promising sections, analyzing them in detail with {frames} frames",
+  "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요 (이전 훑어보기 결과 사용)": "🔎 [{name}] Picked {count} promising sections, analyzing them in detail with {frames} frames (reusing the earlier scan)",
+  "ℹ️ [{name}] 훑어보기에 실패해 한 번에 분석해요": "ℹ️ [{name}] Scan failed, analyzing in a single pass",
 };
 

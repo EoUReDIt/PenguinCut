@@ -20,6 +20,7 @@ import { enrichModelMetrics, pickDefaultModel } from './services/modelMetrics.ts
 import { isByokActive } from './services/userApiKeyService.ts';
 import { cancelVideoAnalysisJob } from './services/analyzerQueueService.ts';
 import { extractVideoMetadata as extractVideoVisualDimensions, extractVideoFramesForAnalysis, getAnalysisFrameBudget } from './services/videoCompressor.ts';
+import { calculateCoarseTimestamps, COARSE_FRAME_WIDTH, shouldUseTwoPassSampling } from './services/twoPassSampling.ts';
 import {
   extractVideoMetadata as extractMediaMetadata,
   formatVideoDate,
@@ -1098,10 +1099,16 @@ export function App() {
         resetLiveStream();
         publish({ stage: 'extract-waiting' });
 
+        // 제안 0009: 긴 스토리 영상은 1차(훑어보기)용 저해상도 프레임만 먼저 뽑는다
+        const useTwoPass = shouldUseTwoPassSampling(currentVideo.duration, highlightMode);
+        const coarseTimestamps = useTwoPass
+          ? calculateCoarseTimestamps(currentVideo.duration, isMobileStorageEnvironment())
+          : undefined;
+
         addLog(interpolate(dict.logs.extractingFrames, {
           name: currentVideo.name,
           duration: currentVideo.duration.toFixed(1),
-          frames: getAnalysisFrameBudget(currentVideo.duration, highlightMode),
+          frames: coarseTimestamps?.length ?? getAnalysisFrameBudget(currentVideo.duration, highlightMode),
         }));
 
         const frames = await extractVideoFramesForAnalysis(
@@ -1115,8 +1122,25 @@ export function App() {
           },
           currentVideo.rotation,
           highlightMode,
-          (waiting) => publish({ stage: waiting ? 'extract-waiting' : 'extracting' })
+          (waiting) => publish({ stage: waiting ? 'extract-waiting' : 'extracting' }),
+          coarseTimestamps ? { timestamps: coarseTimestamps, targetWidth: COARSE_FRAME_WIDTH } : undefined
         );
+        const refineFrames = useTwoPass
+          ? (timestamps: number[]) =>
+              extractVideoFramesForAnalysis(
+                { url: currentVideo.url, file: currentVideo.file },
+                currentVideo.duration,
+                undefined,
+                currentVideo.rotation,
+                highlightMode,
+                undefined,
+                { timestamps }
+              )
+          : undefined;
+        const scanCacheFileKey =
+          currentVideo.file instanceof File
+            ? `${currentVideo.file.name}|${currentVideo.file.size}|${currentVideo.file.lastModified}`
+            : currentVideo.id;
 
         // 메타데이터 추출이 지연/실패해 duration이 0으로 남아 있던 경우 프레임 타임스탬프로 보정해
         // AI 구간 클램핑이 [0, 0]으로 무효화되어 컷이 0개가 되는 문제를 방지한다.
@@ -1235,6 +1259,24 @@ export function App() {
                 locale,
                 highlightMode,
                 targetSeconds: budgetFor(currentVideo.id),
+                refineFrames,
+                scanCacheFileKey,
+                onTwoPass: (ev) => {
+                  lastActivityTimestamp = Date.now();
+                  if (ev.phase === 'scan') {
+                    addLog(ui('🔭 [{name}] 긴 영상이라 먼저 전체를 훑어보고 있어요 ({frames}장)', { name: currentVideo.name, frames: ev.frames }));
+                  } else if (ev.phase === 'refine') {
+                    addLog(
+                      ui(ev.cached ? '🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요 (이전 훑어보기 결과 사용)' : '🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요', {
+                        name: currentVideo.name,
+                        count: ev.regions.length,
+                        frames: ev.frames,
+                      })
+                    );
+                  } else {
+                    addLog(ui('ℹ️ [{name}] 훑어보기에 실패해 한 번에 분석해요', { name: currentVideo.name }));
+                  }
+                },
                 onStreamOpen: () => {
                   lastActivityTimestamp = Date.now();
                   addLog(interpolate(dict.logs.streamConnected, { name: currentVideo.name }));

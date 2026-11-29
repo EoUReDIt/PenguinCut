@@ -19,6 +19,18 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-29: Two-pass frame sampling for long clips
+- **Proposal:** 0009 (accepted by owner in chat)   **PR / branch:** `claude/impl-0009-two-pass`
+- **Service(s):** reportist-video
+- **What changed:**
+  - story clips longer than 60 s are first scanned with 12–32 small frames (384 px) spread over the whole timeline, and the model picks the 3–6 most promising regions;
+  - only those regions are then sampled densely (≤ 36 frames, 420 px) for the usual story or long-form prompt;
+  - two AI requests per long clip instead of one (the scan skips the analyzer queue); a failed scan falls back to one pass on the coarse frames;
+  - re-analyzing the same file with the same model reuses the scan;
+  - Settings → "Analyze long videos in two passes" (on by default).
+- **Baseline changed:** yes, a new §2.13 (§2.1 frame sampling for story clips > 60 s). Clips ≤ 60 s, quick-cut mode, or the toggle off: unchanged.
+- **Verification:** `npm run typecheck` ✅; `npm run verify:highlights` ✅ (10 fixtures unchanged, snapping 8/8, speech 10/10, two-pass 18/18); 90 s clip in headless Chromium: coarse and region frames extracted at the requested times and sizes ✅. Not run against a live model.
+
 ### 2026-11-29: Don't cut mid-word (audio-aware cut edges)
 - **Proposal:** 0008 (accepted by owner in chat; beat sync deferred)   **PR / branch:** [#23](https://github.com/EoUReDIt/PenguinCut/pull/23) `claude/impl-0008-audio-cuts`
 - **Service(s):** reportist-video
@@ -122,7 +134,6 @@ None of these change behavior yet. When one is implemented, move it to "Unreleas
 |---|---|---|---|
 | 0004 | Hugging Face analyzer research | [#6](https://github.com/EoUReDIt/PenguinCut/pull/6) | 2.9 (if removed) |
 | 0008b | Beat sync + loudness hint (deferred from 0008) | [#10](https://github.com/EoUReDIt/PenguinCut/pull/10) | 2.2, 2.5 |
-| 0009 | Adaptive frame sampling | [#11](https://github.com/EoUReDIt/PenguinCut/pull/11) | 2.1 |
 | 0010 | Cross-video budget | [#12](https://github.com/EoUReDIt/PenguinCut/pull/12) | 2.3 |
 | 0011 | Remove client-side secrets | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) | 2.9 |
 | 0012 | Cloudflare hosting | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) | 2.9 (rewrite) |

@@ -949,5 +949,11 @@ export const uiDe: Record<string, string> = {
   "🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)": "🗣️ {count} Schnittgrenzen auf ruhige Momente verschoben, damit Sprache nicht abgeschnitten wird (im Mittel {avg} s)",
   "말 중간에 자르지 않기": "Nicht mitten im Wort schneiden",
   "컷 시작·끝이 말이나 소리 한가운데면 가까운 조용한 순간으로 옮겨요. 스토리 모드, 내 기기에서만 처리돼요.": "Beginnt oder endet ein Schnitt mitten in Sprache oder Geräusch, wird er auf einen nahen ruhigen Moment verschoben. Story-Modus, läuft nur auf deinem Gerät.",
+  "긴 영상은 두 번 나눠 분석하기": "Lange Videos in zwei Durchgängen analysieren",
+  "1분이 넘는 영상은 먼저 전체를 훑어 유망한 구간을 고른 뒤, 그 구간만 자세히 분석해요. 스토리 모드에서 AI 요청이 한 번 더 들어가요.": "Videos über 1 Minute werden zuerst grob durchgesehen, um vielversprechende Abschnitte zu finden; danach werden nur diese Abschnitte genau analysiert. Im Story-Modus kommt eine KI-Anfrage hinzu.",
+  "🔭 [{name}] 긴 영상이라 먼저 전체를 훑어보고 있어요 ({frames}장)": "🔭 [{name}] Langes Video: zuerst wird alles grob durchgesehen ({frames} Frames)",
+  "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요": "🔎 [{name}] {count} vielversprechende Abschnitte gewählt, genaue Analyse mit {frames} Frames",
+  "🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요 (이전 훑어보기 결과 사용)": "🔎 [{name}] {count} vielversprechende Abschnitte gewählt, genaue Analyse mit {frames} Frames (frühere Durchsicht wiederverwendet)",
+  "ℹ️ [{name}] 훑어보기에 실패해 한 번에 분석해요": "ℹ️ [{name}] Durchsicht fehlgeschlagen, Analyse in einem Durchgang",
 };
 
