@@ -1,0 +1,115 @@
+{
+  "name": "story-target-60-trip",
+  "description": "여행 4클립(20/45/8/120초), 모델이 짧게만 답함 → 목표 60초로 확장.",
+  "mode": "story",
+  "targetSeconds": 60,
+  "videos": [
+    {
+      "id": "a",
+      "duration": 20,
+      "labels": [
+        [
+          3,
+          8
+        ]
+      ],
+      "response": {
+        "segments": [
+          {
+            "start": 4,
+            "end": 7,
+            "reason": "출발"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "duration": 45,
+      "labels": [
+        [
+          10,
+          18
+        ],
+        [
+          30,
+          38
+        ]
+      ],
+      "response": {
+        "segments": [
+          {
+            "start": 11,
+            "end": 14,
+            "reason": "풍경"
+          },
+          {
+            "start": 31,
+            "end": 35,
+            "reason": "전망대"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "duration": 8,
+      "labels": [
+        [
+          2,
+          6
+        ]
+      ],
+      "response": {
+        "segments": [
+          {
+            "start": 3,
+            "end": 5,
+            "reason": "건배"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d",
+      "duration": 120,
+      "labels": [
+        [
+          20,
+          32
+        ],
+        [
+          60,
+          72
+        ],
+        [
+          100,
+          110
+        ]
+      ],
+      "response": {
+        "segments": [
+          {
+            "start": 22,
+            "end": 26,
+            "reason": "해변"
+          },
+          {
+            "start": 62,
+            "end": 66,
+            "reason": "노을"
+          },
+          {
+            "start": 101,
+            "end": 104,
+            "reason": "불꽃"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "totalMin": 57,
+    "totalMax": 63
+  }
+}

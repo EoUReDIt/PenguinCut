@@ -40,6 +40,7 @@ import {
   setStoredAiProviderMode,
   setStoredUserApiKeyConfig,
 } from '../../services/userApiKeyService.ts';
+import { getDirectEndpoint, supportsDirectTransport, testDirectKey } from '../../services/directProviderClient.ts';
 import { notify } from '../../services/toastService.ts';
 import { useI18n } from '../../i18n/index.tsx';
 import {
@@ -114,6 +115,10 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
   const [modelInput, setModelInput] = useState<string>('');
   const [baseUrlInput, setBaseUrlInput] = useState<string>('');
   const [showKeyText, setShowKeyText] = useState<boolean>(false);
+  // 제안 0003: 키 전송 경로(직접/게이트웨이)와 기기 기억 여부
+  const [transportInput, setTransportInput] = useState<'direct' | 'gateway'>('direct');
+  const [rememberInput, setRememberInput] = useState<boolean>(true);
+  const [keyTest, setKeyTest] = useState<{ state: 'idle' | 'testing' | 'ok' | 'fail'; detail?: string }>({ state: 'idle' });
 
   // 모달이 열릴 때마다 로컬 스토리지에서 최신 설정 동기화
   useEffect(() => {
@@ -126,6 +131,8 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
       setApiKeyInput(current.apiKey);
       setModelInput(current.model || '');
       setBaseUrlInput(current.baseUrl || '');
+      setTransportInput(current.transport === 'direct' ? 'direct' : 'gateway');
+      setRememberInput(current.remember !== false);
       setActiveTab('byok');
     } else {
       setActiveTab('gateway');
@@ -134,7 +141,10 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
       setApiKeyInput('');
       setModelInput(defaultPreset.defaultModel);
       setBaseUrlInput('');
+      setTransportInput('direct');
+      setRememberInput(true);
     }
+    setKeyTest({ state: 'idle' });
   }, [isOpen]);
 
   const currentPreset = useMemo(
@@ -145,8 +155,26 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
   // 저장된 키가 실제 분석에 사용되는 활성 상태인지 (무료 모델 선택 시에는 저장돼 있어도 비활성)
   const isByokConnected = isByokActive() && Boolean(storedUserKey);
 
+  const canDirect = supportsDirectTransport(selectedByokProvider);
+  const effectiveTransport: 'direct' | 'gateway' = canDirect ? transportInput : 'gateway';
+  const directHost = useMemo(
+    () => getDirectEndpoint({ provider: selectedByokProvider, baseUrl: baseUrlInput })?.host ?? null,
+    [selectedByokProvider, baseUrlInput]
+  );
+
+  const handleTestKey = async () => {
+    if (!apiKeyInput.trim()) {
+      notify.warning(dict.modelModal.byokToastMissingKey || 'API Key를 입력해 주세요.');
+      return;
+    }
+    setKeyTest({ state: 'testing' });
+    const res = await testDirectKey({ provider: selectedByokProvider, apiKey: apiKeyInput, baseUrl: baseUrlInput });
+    setKeyTest(res.ok ? { state: 'ok', detail: res.host } : { state: 'fail', detail: res.error });
+  };
+
   const handleSelectByokProvider = (providerId: UserAiProvider) => {
     setSelectedByokProvider(providerId);
+    setKeyTest({ state: 'idle' });
     const preset = getProviderPreset(providerId);
     if (storedUserKey && storedUserKey.provider === providerId) {
       setApiKeyInput(storedUserKey.apiKey);
@@ -171,7 +199,14 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
       apiKey: apiKeyInput.trim(),
       model: modelInput.trim() || currentPreset.defaultModel,
       baseUrl: currentPreset.supportsCustomBaseUrl && baseUrlInput.trim() ? baseUrlInput.trim() : undefined,
+      transport: effectiveTransport,
+      remember: rememberInput,
     };
+
+    if (effectiveTransport === 'direct' && !directHost) {
+      notify.warning(ui('직접 연결하려면 https:// 로 시작하는 엔드포인트 URL이 필요해요.'));
+      return;
+    }
 
     setStoredUserApiKeyConfig(payload);
     setStoredAiProviderMode('byok');
@@ -668,6 +703,73 @@ export const ModelSelectorModal: React.FC<ModelSelectorModalProps> = ({
                   />
                 </div>
               )}
+
+              {/* 제안 0003: 키 전송 경로 · 기기 기억 · 키 확인 */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#191f28' }}>
+                  {ui('키를 어디로 보낼까요?')}
+                </label>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={!canDirect}
+                    onClick={() => setTransportInput('direct')}
+                    className={`model-modal-option-chip ${effectiveTransport === 'direct' ? 'is-active' : ''}`}
+                    data-testid="byok-transport-direct"
+                  >
+                    {ui('공급사에 직접 (권장)')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTransportInput('gateway')}
+                    className={`model-modal-option-chip ${effectiveTransport === 'gateway' ? 'is-active' : ''}`}
+                    data-testid="byok-transport-gateway"
+                  >
+                    {ui('펭귄컷 게이트웨이 경유')}
+                  </button>
+                </div>
+                <div style={{ fontSize: '12px', color: '#6b7684', lineHeight: 1.5 }} data-testid="byok-route-note">
+                  {effectiveTransport === 'direct' && directHost
+                    ? ui('키는 {host} 로만 전송돼요. 펭귄컷 서버를 거치지 않아요.', { host: directHost })
+                    : effectiveTransport === 'direct'
+                    ? ui('직접 연결하려면 https:// 로 시작하는 엔드포인트 URL이 필요해요.')
+                    : canDirect
+                    ? ui('키가 펭귄컷 게이트웨이를 거쳐 공급사로 전달돼요.')
+                    : ui('이 공급사는 브라우저 직접 호출을 지원하지 않아 게이트웨이를 거쳐요.')}
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#333d4b' }}>
+                  <input
+                    type="checkbox"
+                    checked={rememberInput}
+                    onChange={(e) => setRememberInput(e.target.checked)}
+                    data-testid="byok-remember"
+                  />
+                  <span>{ui('이 기기에 기억하기 (끄면 탭을 닫을 때 지워져요)')}</span>
+                </label>
+                {canDirect && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={handleTestKey}
+                      disabled={keyTest.state === 'testing'}
+                      className="model-modal-paste-btn"
+                      data-testid="byok-test-key"
+                    >
+                      {keyTest.state === 'testing' ? ui('확인 중…') : ui('키 확인')}
+                    </button>
+                    {keyTest.state === 'ok' && (
+                      <span style={{ fontSize: '12px', color: '#059669' }} data-testid="byok-test-result">
+                        {ui('✅ {host} 에서 키를 확인했어요', { host: keyTest.detail ?? '' })}
+                      </span>
+                    )}
+                    {keyTest.state === 'fail' && (
+                      <span style={{ fontSize: '12px', color: '#dc2626' }} data-testid="byok-test-result">
+                        {ui('⚠️ 키 확인 실패 ({error})', { error: keyTest.detail ?? '' })}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {/* 저장 및 삭제 버튼 */}
               <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>

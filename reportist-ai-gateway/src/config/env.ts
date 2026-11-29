@@ -13,6 +13,10 @@ export interface EnvConfig {
   opencodeBaseUrl: string;
   opencodeBridgeConfigured: boolean;
   opencodeAllowPublic: boolean;
+  /** 제안 0011: 시크릿 없이 허용할 브라우저 Origin (정확히 일치, 쉼표 구분). 비우면 꺼짐 */
+  allowedOrigins: string[];
+  /** 제안 0011: Origin 허용으로 들어온 요청의 IP당 분당 한도 */
+  originRateLimitPerMin: number;
 }
 
 function parseKeys(...values: (string | undefined)[]): string[] {
@@ -26,6 +30,11 @@ function parseKeys(...values: (string | undefined)[]): string[] {
     result.push(...parts);
   }
   return [...new Set(result)];
+}
+
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  const n = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 export function loadEnv(): EnvConfig {
@@ -43,6 +52,10 @@ export function loadEnv(): EnvConfig {
     opencodeBaseUrl: rawOpencodeBridgeUrl || 'http://127.0.0.1:4096/v1/chat/completions',
     opencodeBridgeConfigured: Boolean(rawOpencodeBridgeUrl),
     opencodeAllowPublic: process.env.OPENCODE_ALLOW_PUBLIC !== 'false',
+    allowedOrigins: parseKeys(process.env.GATEWAY_ALLOWED_ORIGINS).map((o) =>
+      o.replace(/\/+$/, '')
+    ),
+    originRateLimitPerMin: parsePositiveInt(process.env.GATEWAY_ORIGIN_RATE_LIMIT, 20),
   };
 }
 

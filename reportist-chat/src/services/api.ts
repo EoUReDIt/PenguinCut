@@ -8,7 +8,10 @@ import type {
   ReasoningEffortOption,
 } from '../types/chat.ts';
 
-export const DEFAULT_GATEWAY_URL = 'https://seedtick-ai-gateway.vercel.app';
+// 제안 0002: 포크·자체 배포는 VITE_GATEWAY_URL로 게이트웨이를 바꾼다 (미설정 시 업스트림 기본값).
+const UPSTREAM_GATEWAY_URL = 'https://seedtick-ai-gateway.vercel.app';
+export const DEFAULT_GATEWAY_URL =
+  (import.meta.env.VITE_GATEWAY_URL as string | undefined)?.trim().replace(/\/+$/, '') || UPSTREAM_GATEWAY_URL;
 
 // URL 정규화: 프로토콜 누락(예: seedtick-ai-gateway.vercel.app), 잘못된 호스트 결합, 후행 슬래시 등 자동 보정
 export function normalizeBaseUrl(rawUrl?: string): string {
@@ -38,10 +41,17 @@ export function normalizeBaseUrl(rawUrl?: string): string {
 }
 
 // 게이트웨이 기본 설정
+// 제안 0011: 번들에 시크릿을 넣지 않는다. 공용 게이트웨이는 허용 Origin + IP당 한도로 받는다.
+// 자체 게이트웨이를 쓰면 설정에서 시크릿을 직접 넣는다 (이 브라우저에만 저장).
 export const DEFAULT_CONFIG: GatewayConfig = {
   baseUrl: DEFAULT_GATEWAY_URL,
-  gatewaySecret: '377d4fa71b90fdbbd6eab6765f3050598de8c259ed86e615c9b18ae4ed63e8bd',
+  gatewaySecret: '',
 };
+
+export function gatewayAuthHeaders(secret: string | undefined): Record<string, string> {
+  const s = secret?.trim();
+  return s ? { Authorization: `Bearer ${s}` } : {};
+}
 
 const STORAGE_KEY_CONFIG = 'reportist_chat_gateway_config';
 
@@ -357,7 +367,7 @@ export async function fetchFreeModels(config: GatewayConfig): Promise<FreeModelM
     const url = `${baseUrl}/v1/models`;
     const res = await fetch(url, {
       headers: {
-        Authorization: `Bearer ${config.gatewaySecret}`,
+        ...gatewayAuthHeaders(config.gatewaySecret),
       },
     });
 
@@ -475,7 +485,7 @@ export async function streamChatCompletions({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.gatewaySecret}`,
+        ...gatewayAuthHeaders(config.gatewaySecret),
       },
       body: JSON.stringify(body),
       signal,
@@ -599,7 +609,7 @@ export async function generateImage({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.gatewaySecret}`,
+        ...gatewayAuthHeaders(config.gatewaySecret),
       },
       body: JSON.stringify({
         model,

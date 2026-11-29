@@ -33,6 +33,11 @@ OpenRouter 기반 고성능 무료 LLM 통합 게이트웨이입니다.
 # AI Gateway Secret (인증 헤더: Authorization: Bearer {GATEWAY_SECRET})
 GATEWAY_SECRET=your-gateway-secret
 
+# (제안 0011) 시크릿 없는 브라우저 요청을 받을 Origin (콤마 구분). 비우면 시크릿만 받는다.
+GATEWAY_ALLOWED_ORIGINS=https://penguincut.com,https://www.penguincut.com
+# Origin 경로의 IP당 분당 요청 한도 (기본 20, 인스턴스별 근사치)
+GATEWAY_ORIGIN_RATE_LIMIT=20
+
 # OpenRouter 다중 API 키 (콤마 구분으로 5개~10개 이상 등록)
 OPENROUTER_API_KEY=sk-or-v1-key1,sk-or-v1-key2,sk-or-v1-key3,sk-or-v1-key4,sk-or-v1-key5
 ```

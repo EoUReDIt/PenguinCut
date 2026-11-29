@@ -117,5 +117,11 @@ class Settings(BaseSettings):
     QUEUE_MAX_JOBS: int = 500
     QUEUE_JOB_TTL_SEC: int = 3600
 
+    # 제안 0004: 대기열 접근 제어 (둘 다 비어 있으면 /api/queue/*는 모두 401)
+    QUEUE_SECRET: str = ""  # 서버 간 호출용 Bearer 토큰
+    QUEUE_ALLOWED_ORIGINS: str = ""  # 쉼표 구분, 예: "https://penguincut.example.com"
+    QUEUE_ENQUEUE_RATE_LIMIT: int = 20  # Origin 호출의 IP당 분당 작업 등록 수 (0 = 제한 없음)
+    QUEUE_REDIS_EXEC_ENABLED: bool = False  # redis/exec 디버그 엔드포인트 (켜도 QUEUE_SECRET 필요)
+
 
 settings = Settings()

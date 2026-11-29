@@ -66,6 +66,10 @@ SUPABASE_URL=
 SUPABASE_KEY=
 AI_GATEWAY_URL=          # reportist-ai-gateway Vercel URL
 AI_GATEWAY_SECRET=
+QUEUE_ALLOWED_ORIGINS=   # 0004: video app origin(s), comma-separated. Empty + no QUEUE_SECRET = /api/queue/* returns 401
+QUEUE_SECRET=            # 0004: optional Bearer token for server-to-server queue calls
+QUEUE_ENQUEUE_RATE_LIMIT=20   # jobs per IP per minute for Origin callers
+QUEUE_REDIS_EXEC_ENABLED=false
 TOSS_API_KEY=
 KIS_API_KEY=
 DISCORD_WEBHOOK_URL=
@@ -104,6 +108,24 @@ jobs:
 Region: ap-northeast-1 (Tokyo)
 사용 테이블: reports, orders, error_logs
 ```
+
+---
+
+## reportist-video / chat / game → AI endpoints (proposal 0002)
+
+By default the web apps call the **upstream owner's** gateway and queue. A fork should point them at its own deployment or turn the hosted gateway off.
+
+| Variable | App | Default | Meaning |
+|---|---|---|---|
+| `VITE_HOSTED_GATEWAY_ENABLED` | video | `true` | `false` = never call the gateway or queue; cuts come from local rules (or 0001/0003 once implemented) |
+| `VITE_GATEWAY_URL` | video, chat, game | video: `''` (same-origin `/v1`); chat/game: upstream gateway | Absolute gateway URL |
+| `VITE_ANALYZER_QUEUE_ENABLED` | video | on only if `VITE_ANALYZER_QUEUE_URL` is set (since 0004) | Use the `reportist-analyzer` queue. Off = the gateway is called directly |
+| `VITE_ANALYZER_QUEUE_URL` | video | `''` (the upstream HF Space is used only if the queue is turned on without a URL) | Your own analyzer's URL |
+
+- Users can override all four at runtime in **Settings → AI analysis → AI backend** (stored in localStorage `reportist_endpoints_v1`).
+- **Vercel:** `vercel.json` rewrites can't read env vars, and JSON has no comments. A fork either edits the `/v1` rewrite `destination` in `reportist-video/vercel.json` to its own gateway (recommended: same-origin, no CORS) or sets an absolute `VITE_GATEWAY_URL` and allows the app's origin in the gateway's CORS.
+- **Cloudflare Pages (0012):** `functions/v1/[[path]].ts` proxies `/v1/*` to the runtime secret `GATEWAY_URL` (and can add `GATEWAY_SECRET` server-side); leave `VITE_GATEWAY_URL` empty. See [`cloudflare-pages.md`](cloudflare-pages.md).
+- **Coolify / Docker / static hosts:** there is no rewrite, so set an absolute `VITE_GATEWAY_URL` (build-time) and allow the origin in the gateway's CORS, or proxy `/v1` in the reverse proxy.
 
 ---
 

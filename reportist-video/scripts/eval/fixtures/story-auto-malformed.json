@@ -1,0 +1,12 @@
+{
+  "name": "story-auto-malformed",
+  "description": "JSON 없는 거절 응답 → 폴백 1컷 보장.",
+  "mode": "story",
+  "videos": [
+    {
+      "id": "v1",
+      "duration": 12,
+      "response": "I'm sorry, I can't analyze these frames."
+    }
+  ]
+}

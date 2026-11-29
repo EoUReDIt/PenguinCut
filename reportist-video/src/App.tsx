@@ -13,10 +13,14 @@ import {
   FALLBACK_VIDEO_MODELS,
   DEFAULT_CONFIG,
 } from './services/gatewayClient.ts';
+import { HostedGatewayDisabledError, isHostedGatewayEnabled } from './services/endpointConfig.ts';
+import { isLocalAiActive, LocalAiUnavailableError } from './services/localAiClient.ts';
+import { DirectKeyRejectedError } from './services/directProviderClient.ts';
 import { enrichModelMetrics, pickDefaultModel } from './services/modelMetrics.ts';
 import { isByokActive } from './services/userApiKeyService.ts';
 import { cancelVideoAnalysisJob } from './services/analyzerQueueService.ts';
 import { extractVideoMetadata as extractVideoVisualDimensions, extractVideoFramesForAnalysis, getAnalysisFrameBudget } from './services/videoCompressor.ts';
+import { calculateCoarseTimestamps, COARSE_FRAME_WIDTH, shouldUseTwoPassSampling } from './services/twoPassSampling.ts';
 import {
   extractVideoMetadata as extractMediaMetadata,
   formatVideoDate,
@@ -67,6 +71,29 @@ import {
   normalizeHighlightMode,
   setStoredHighlightMode,
 } from './services/highlightModeStorage.ts';
+import {
+  allocateVideoBudgets,
+  fitSegmentsToTarget,
+  getStoredTargetLength,
+  resolveTargetSeconds,
+} from './services/highlightPolicy.ts';
+import { candidateBudget, selectGlobal, shouldUseGlobalSelection } from './services/highlightSelection.ts';
+import {
+  detectBoundaries,
+  getStoredSnapCuts,
+  isShotSnappingSupported,
+  measureEdgeSignal,
+  snapSegments,
+  type Boundaries,
+} from './services/shotBoundary.ts';
+import {
+  avoidSpeechCuts,
+  decodeClipEnvelope,
+  detectSilenceGaps,
+  getStoredSpeechSafeCuts,
+  isSpeechAnalysisSupported,
+  type SilenceGap,
+} from './services/audioCutAnalysis.ts';
 import { AlertCircle } from 'lucide-react';
 import { useI18n } from './i18n/index.tsx';
 
@@ -556,6 +583,7 @@ export function App() {
     setFinalResult({
       ...finalResult,
       segments: remainingSegments,
+      unusedSegments: finalResult.unusedSegments?.filter((s) => s.sourceVideoId !== id),
       bridgeDurationMap: nextBridgeMap,
       duration: Math.max(
         0,
@@ -616,6 +644,7 @@ export function App() {
       return {
         ...prev,
         segments: remainingSegments,
+        unusedSegments: prev.unusedSegments?.filter((s) => !idSet.has(s.sourceVideoId)),
         bridgeDurationMap: nextBridgeMap,
         duration: Math.max(
           0,
@@ -830,6 +859,25 @@ export function App() {
     const updatedVideos = [...readyVideos];
     const logs: string[] = [];
 
+    // 제안 0006: 완성 영상 전체 목표 길이(30초~3분, 'auto'면 기존 동작)를 영상별 예산으로 나눈다.
+    const targetTotalSec = resolveTargetSeconds(getStoredTargetLength());
+    const videoBudgets = targetTotalSec
+      ? allocateVideoBudgets(
+          updatedVideos.map((v) => ({ id: v.id, duration: v.duration })),
+          targetTotalSec,
+          highlightMode
+        )
+      : {};
+    // 제안 0010: 영상 전체 선택이면 영상별 예산보다 넉넉히(최대 1.5배) 후보를 받아 두고, 분석이 끝난 뒤 전체에서 고른다.
+    const useGlobalSelection = shouldUseGlobalSelection(targetTotalSec, updatedVideos.length);
+    const budgetFor = (videoId: string): number | undefined => {
+      if (!targetTotalSec) return undefined;
+      const base = videoBudgets[videoId];
+      if (!useGlobalSelection || base === undefined) return base;
+      const v = updatedVideos.find((x) => x.id === videoId);
+      return v ? candidateBudget(base, v.duration, highlightMode) : base;
+    };
+
     // 진행률 완전 초기화 (이전 실행 결과로 인한 99%/100% 잔여값 방지)
     setProgress({
       step: 'processing',
@@ -1041,8 +1089,10 @@ export function App() {
           setTask(i, { liveText: '' });
         };
 
+        // 같은 방식 + 같은 영상별 예산일 때만 이전 컷을 재사용한다 (목표 길이를 바꾸면 다시 분석)
         const isSameAnalysisMode =
-          normalizeHighlightMode(currentVideo.analysisMode) === highlightMode;
+          normalizeHighlightMode(currentVideo.analysisMode) === highlightMode &&
+          currentVideo.analysisTargetSec === budgetFor(currentVideo.id);
         if (
           currentVideo.status === 'analyzed' &&
           currentVideo.segments &&
@@ -1059,10 +1109,16 @@ export function App() {
         resetLiveStream();
         publish({ stage: 'extract-waiting' });
 
+        // 제안 0009: 긴 스토리 영상은 1차(훑어보기)용 저해상도 프레임만 먼저 뽑는다
+        const useTwoPass = shouldUseTwoPassSampling(currentVideo.duration, highlightMode);
+        const coarseTimestamps = useTwoPass
+          ? calculateCoarseTimestamps(currentVideo.duration, isMobileStorageEnvironment())
+          : undefined;
+
         addLog(interpolate(dict.logs.extractingFrames, {
           name: currentVideo.name,
           duration: currentVideo.duration.toFixed(1),
-          frames: getAnalysisFrameBudget(currentVideo.duration, highlightMode),
+          frames: coarseTimestamps?.length ?? getAnalysisFrameBudget(currentVideo.duration, highlightMode),
         }));
 
         const frames = await extractVideoFramesForAnalysis(
@@ -1076,8 +1132,25 @@ export function App() {
           },
           currentVideo.rotation,
           highlightMode,
-          (waiting) => publish({ stage: waiting ? 'extract-waiting' : 'extracting' })
+          (waiting) => publish({ stage: waiting ? 'extract-waiting' : 'extracting' }),
+          coarseTimestamps ? { timestamps: coarseTimestamps, targetWidth: COARSE_FRAME_WIDTH } : undefined
         );
+        const refineFrames = useTwoPass
+          ? (timestamps: number[]) =>
+              extractVideoFramesForAnalysis(
+                { url: currentVideo.url, file: currentVideo.file },
+                currentVideo.duration,
+                undefined,
+                currentVideo.rotation,
+                highlightMode,
+                undefined,
+                { timestamps }
+              )
+          : undefined;
+        const scanCacheFileKey =
+          currentVideo.file instanceof File
+            ? `${currentVideo.file.name}|${currentVideo.file.size}|${currentVideo.file.lastModified}`
+            : currentVideo.id;
 
         // 메타데이터 추출이 지연/실패해 duration이 0으로 남아 있던 경우 프레임 타임스탬프로 보정해
         // AI 구간 클램핑이 [0, 0]으로 무효화되어 컷이 0개가 되는 문제를 방지한다.
@@ -1150,7 +1223,10 @@ export function App() {
 
         let segments: any[] = [];
         let videoSuccess = false;
-        const maxVideoAttempts = 2; // 개별 비디오당 최대 2회 시도
+        // 제안 0002: 호스팅 게이트웨이 OFF면 재시도 없이 바로 스마트 로컬 폴백으로 간다.
+        const hostedGatewayOff = !isHostedGatewayEnabled();
+        // 로컬 Ollama는 같은 PC라 재시도해도 결과가 같다 (꺼짐·CORS) → 1회만 시도
+        const maxVideoAttempts = hostedGatewayOff || isLocalAiActive() ? 1 : 2; // 개별 비디오당 최대 2회 시도
 
         try {
           for (let attempt = 0; attempt < maxVideoAttempts && !videoSuccess; attempt++) {
@@ -1192,6 +1268,25 @@ export function App() {
                 locationName: currentVideo.locationName,
                 locale,
                 highlightMode,
+                targetSeconds: budgetFor(currentVideo.id),
+                refineFrames,
+                scanCacheFileKey,
+                onTwoPass: (ev) => {
+                  lastActivityTimestamp = Date.now();
+                  if (ev.phase === 'scan') {
+                    addLog(ui('🔭 [{name}] 긴 영상이라 먼저 전체를 훑어보고 있어요 ({frames}장)', { name: currentVideo.name, frames: ev.frames }));
+                  } else if (ev.phase === 'refine') {
+                    addLog(
+                      ui(ev.cached ? '🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요 (이전 훑어보기 결과 사용)' : '🔎 [{name}] 유망한 구간 {count}곳을 골라 {frames}장으로 자세히 분석해요', {
+                        name: currentVideo.name,
+                        count: ev.regions.length,
+                        frames: ev.frames,
+                      })
+                    );
+                  } else {
+                    addLog(ui('ℹ️ [{name}] 훑어보기에 실패해 한 번에 분석해요', { name: currentVideo.name }));
+                  }
+                },
                 onStreamOpen: () => {
                   lastActivityTimestamp = Date.now();
                   addLog(interpolate(dict.logs.streamConnected, { name: currentVideo.name }));
@@ -1293,12 +1388,29 @@ export function App() {
               }
               resetQueueState();
 
-              if (attempt < maxVideoAttempts - 1) {
+              // 제안 0003: 공급사가 키를 거절하면 재시도해도 같으므로 바로 폴백한다.
+              if (attempt < maxVideoAttempts - 1 && !(vidErr instanceof DirectKeyRejectedError)) {
                 addLog(`🔄 [${currentVideo.name}] 백그라운드 지연/연결 정체 감지로 자동 재개합니다 (${attempt + 2}/${maxVideoAttempts})`);
                 await new Promise((r) => setTimeout(r, 600));
               } else {
                 // 2회 실패 시 파이프라인 전체 중단 방지를 위해 스마트 로컬 클라이맥스 자동 대체
-                addLog(`⚠️ [${currentVideo.name}] AI 응답 불가로 최적 스마트 로컬 클라이맥스 구간으로 자동 복구하여 작업을 이어갑니다.`);
+                if (vidErr instanceof LocalAiUnavailableError) {
+                  addLog(ui('⚠️ [{name}] 로컬 AI(Ollama)에 연결하지 못해 로컬 규칙으로 컷을 고릅니다. Ollama가 켜져 있는지, OLLAMA_ORIGINS에 이 사이트 주소가 있는지 확인하세요. ({error})', {
+                    name: currentVideo.name,
+                    error: errMsg.slice(0, 120),
+                  }));
+                } else if (vidErr instanceof DirectKeyRejectedError) {
+                  addLog(ui('⚠️ [{name}] AI 공급사가 API 키를 거절해 로컬 규칙으로 컷을 고릅니다. 설정에서 키를 확인하세요. ({error})', {
+                    name: currentVideo.name,
+                    error: errMsg.slice(0, 120),
+                  }));
+                } else if (vidErr instanceof HostedGatewayDisabledError) {
+                  addLog(ui('ℹ️ [{name}] 호스팅 AI 게이트웨이가 꺼져 있어 로컬 규칙으로 컷을 고릅니다. 설정 > AI 백엔드에서 바꿀 수 있어요.', {
+                    name: currentVideo.name,
+                  }));
+                } else {
+                  addLog(`⚠️ [${currentVideo.name}] AI 응답 불가로 최적 스마트 로컬 클라이맥스 구간으로 자동 복구하여 작업을 이어갑니다.`);
+                }
                 segments = await analyzeVideoHighlights({
                   frames,
                   videoDuration: effectiveDuration,
@@ -1314,6 +1426,7 @@ export function App() {
                   locationName: currentVideo.locationName,
                   locale,
                   highlightMode,
+                  targetSeconds: budgetFor(currentVideo.id),
                   useQueue: false,
                 });
                 videoSuccess = true;
@@ -1339,7 +1452,8 @@ export function App() {
             currentVideo.latitude,
             currentVideo.longitude,
             currentVideo.locationName,
-            highlightMode
+            highlightMode,
+            budgetFor(currentVideo.id)
           );
         }
 
@@ -1366,6 +1480,7 @@ export function App() {
 
         currentVideo.segments = segments;
         currentVideo.analysisMode = highlightMode;
+        currentVideo.analysisTargetSec = budgetFor(currentVideo.id);
         currentVideo.status = 'analyzed';
         setVideos([...updatedVideos]);
 
@@ -1481,7 +1596,123 @@ export function App() {
         statusMessage: ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'),
       }));
 
-      const rawSegments = updatedVideos.flatMap((v) => v.segments);
+      let analyzedSegments = updatedVideos.flatMap((v) => v.segments);
+      // 제안 0010: 영상별 몫 대신 전체 후보에서 점수 순으로 고른다 ("영상마다 고르게 나누기"가 켜져 있으면 생략)
+      let unusedSegments: HighlightSegment[] = [];
+      if (targetTotalSec && useGlobalSelection && analyzedSegments.length > 0) {
+        const picked = selectGlobal(
+          analyzedSegments,
+          Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+          targetTotalSec,
+          { mode: highlightMode }
+        );
+        analyzedSegments = picked.selected;
+        unusedSegments = picked.unused;
+        addLog(
+          ui('🎯 영상 전체에서 컷을 골랐어요: 후보 {candidates}개 중 {picked}개 사용 (빠진 영상 {dropped}개)', {
+            candidates: picked.selected.length + picked.unused.length,
+            picked: picked.selected.length,
+            dropped: picked.droppedClips.length,
+          })
+        );
+      }
+      // 제안 0006: 영상 전체 후처리 — 모든 컷의 합을 목표 길이(±5%)에 맞춘다.
+      let rawSegments = targetTotalSec
+        ? fitSegmentsToTarget(
+            analyzedSegments,
+            Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+            targetTotalSec,
+            highlightMode
+          )
+        : analyzedSegments;
+      if (targetTotalSec) {
+        const fittedTotal = rawSegments.reduce((sum, seg) => sum + seg.duration, 0);
+        addLog(
+          ui('목표 길이 {target}초 → 하이라이트 합계 {total}초 ({count}컷)', {
+            target: targetTotalSec,
+            total: fittedTotal.toFixed(1),
+            count: rawSegments.length,
+          })
+        );
+      }
+      // 제안 0007: 목표 길이 맞춤 뒤 컷 경계를 실제 장면 전환/차분한 지점에 맞춘다.
+      // (맞춤 전에 하면 맞춤 단계의 트리밍이 스냅을 다시 흐트러뜨린다) 실패해도 원래 컷을 쓴다.
+      if (rawSegments.length > 0 && getStoredSnapCuts() && isShotSnappingSupported()) {
+        setProgress((prev) => ({ ...prev, statusMessage: ui('컷 경계를 장면 전환에 맞추고 있어요...') }));
+        try {
+          const boundariesById: Record<string, Boundaries | undefined> = {};
+          for (const v of updatedVideos) {
+            const own = rawSegments.filter((s) => s.sourceVideoId === v.id);
+            if (own.length === 0 || !v.file) continue;
+            const edgeSignal = await measureEdgeSignal(
+              v.file,
+              own.flatMap((s) => [s.start, s.end]),
+              v.duration,
+              { signal }
+            );
+            if (edgeSignal) boundariesById[v.id] = detectBoundaries(edgeSignal);
+          }
+          const snapped = snapSegments(rawSegments, boundariesById, {
+            mode: highlightMode,
+            durationsById: Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+            targetTotalSec,
+          });
+          rawSegments = snapped.segments;
+          if (snapped.moves.length > 0) {
+            const hard = snapped.moves.filter((m) => m.kind === 'hard-cut').length;
+            const avg = snapped.moves.reduce((sum, m) => sum + Math.abs(m.to - m.from), 0) / snapped.moves.length;
+            console.debug('[shotBoundary] moves', snapped.moves);
+            addLog(
+              ui('🎞️ 컷 경계 {count}곳을 장면 전환에 맞췄어요 (장면 전환 {hard}곳, 평균 {avg}초 이동)', {
+                count: snapped.moves.length,
+                hard,
+                avg: avg.toFixed(2),
+              })
+            );
+          }
+        } catch (snapErr) {
+          if (signal.aborted) throw snapErr;
+          console.warn('[shotBoundary] 스냅 생략', snapErr);
+        }
+      }
+      // 제안 0008: 스냅 뒤 컷 시작·끝이 말·소리 한가운데면 가까운 조용한 틈으로 옮긴다 (story 모드).
+      // 둘이 충돌하면 음성이 이긴다. 실패해도 그대로 진행한다.
+      if (
+        rawSegments.length > 0 &&
+        highlightMode !== 'quick-cut' &&
+        getStoredSpeechSafeCuts() &&
+        isSpeechAnalysisSupported()
+      ) {
+        setProgress((prev) => ({ ...prev, statusMessage: ui('말이 끊기지 않게 컷을 다듬고 있어요...') }));
+        try {
+          const gapsById: Record<string, SilenceGap[] | undefined> = {};
+          for (const v of updatedVideos) {
+            if (!v.file || !rawSegments.some((s) => s.sourceVideoId === v.id)) continue;
+            const env = await decodeClipEnvelope(v.file, { signal });
+            if (env) gapsById[v.id] = detectSilenceGaps(env);
+          }
+          const adjusted = avoidSpeechCuts(rawSegments, gapsById, {
+            mode: highlightMode,
+            durationsById: Object.fromEntries(updatedVideos.map((v) => [v.id, v.duration])),
+            targetTotalSec,
+          });
+          rawSegments = adjusted.segments;
+          if (adjusted.moves.length > 0) {
+            const avg =
+              adjusted.moves.reduce((sum, m) => sum + Math.abs(m.to - m.from), 0) / adjusted.moves.length;
+            console.debug('[audioCutAnalysis] moves', adjusted.moves);
+            addLog(
+              ui('🗣️ 말이 끊기지 않게 컷 경계 {count}곳을 조용한 순간으로 옮겼어요 (평균 {avg}초)', {
+                count: adjusted.moves.length,
+                avg: avg.toFixed(2),
+              })
+            );
+          }
+        } catch (speechErr) {
+          if (signal.aborted) throw speechErr;
+          console.warn('[audioCutAnalysis] 음성 회피 생략', speechErr);
+        }
+      }
       if (rawSegments.length === 0) {
         throw new Error(dict.logs.noClimaxFound);
       }
@@ -1681,6 +1912,7 @@ export function App() {
         outroDuration: outroDur,
         bridgeDurationMap: bridgeMap,
         segments: allSegments,
+        unusedSegments: unusedSegments.length > 0 ? unusedSegments : undefined,
         originalTotalDuration: origTotalDuration,
         fileSize: 0,
         thumbnailUrl: generatedThumbnailUrl,

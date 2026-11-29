@@ -4,16 +4,18 @@ Queue & Worker API 라우트
 - 비디오 분석 전용 큐 엔드포인트
 - 자체 Redis 에뮬레이션 REST 엔드포인트
 """
-from typing import Any, Optional
-from fastapi import APIRouter, HTTPException, Query
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.queue_auth import limit_enqueue, require_queue_access, require_redis_exec
 from app.domains.queue.models import JobPriority, JobStatus
+from app.domains.queue.redis_emulator import redis_emulator
 from app.domains.queue.service import queue_service
 from app.domains.queue.worker import queue_worker
-from app.domains.queue.redis_emulator import redis_emulator
 
-router = APIRouter(prefix="/api/queue", tags=["queue"])
+router = APIRouter(prefix="/api/queue", tags=["queue"], dependencies=[Depends(require_queue_access)])
 
 
 # ─────────────────────────────────────────────────────────────
@@ -23,7 +25,7 @@ class EnqueueJobRequest(BaseModel):
     job_type: str = Field(default="custom", description="작업 유형 (video_analysis, echo 등)")
     payload: dict[str, Any] = Field(default_factory=dict, description="작업 데이터 본문")
     priority: int = Field(default=JobPriority.NORMAL.value, description="우선순위 (0: LOW, 10: NORMAL, 20: HIGH, 30: URGENT)")
-    custom_id: Optional[str] = Field(default=None, description="커스텀 작업 ID")
+    custom_id: str | None = Field(default=None, description="커스텀 작업 ID")
 
 
 class VideoAnalyzeQueueRequest(BaseModel):
@@ -31,9 +33,9 @@ class VideoAnalyzeQueueRequest(BaseModel):
     videoDuration: float = Field(default=0.0, description="영상 총 길이 (초)")
     frames: list[dict[str, Any]] = Field(default_factory=list, description="추출된 키프레임 목록")
     locale: str = Field(default="ko", description="언어 코드 (ko, en, ja, zh 등)")
-    model: Optional[str] = Field(default=None, description="요청 AI 모델명")
-    prompt: Optional[str] = Field(default=None, description="커스텀 시스템/사용자 프롬프트")
-    reasoning_effort: Optional[str] = Field(
+    model: str | None = Field(default=None, description="요청 AI 모델명")
+    prompt: str | None = Field(default=None, description="커스텀 시스템/사용자 프롬프트")
+    reasoning_effort: str | None = Field(
         default=None, description="AI 추론 강도 (low/medium/high). 컷 분석은 기본 low"
     )
     priority: int = Field(default=JobPriority.NORMAL.value, description="우선순위")
@@ -48,7 +50,7 @@ class RedisExecRequest(BaseModel):
 # ─────────────────────────────────────────────────────────────
 # Queue Endpoints
 # ─────────────────────────────────────────────────────────────
-@router.post("/jobs", summary="새 작업 대기열 등록")
+@router.post("/jobs", summary="새 작업 대기열 등록", dependencies=[Depends(limit_enqueue)])
 async def enqueue_job(req: EnqueueJobRequest):
     """
     작업을 대기열에 등록하고 job_id와 초기 대기 상태를 즉시 반환합니다.
@@ -64,7 +66,11 @@ async def enqueue_job(req: EnqueueJobRequest):
     return job.to_dict(queue_position=position, estimated_wait_sec=wait_sec)
 
 
-@router.post("/video/analyze", summary="비디오 AI 분석 작업 대기열 등록 (전용 엔드포인트)")
+@router.post(
+    "/video/analyze",
+    summary="비디오 AI 분석 작업 대기열 등록 (전용 엔드포인트)",
+    dependencies=[Depends(limit_enqueue)],
+)
 async def enqueue_video_analysis(req: VideoAnalyzeQueueRequest):
     """
     reportist-video에서 영상 프레임 분석을 대기열에 넣을 때 사용하는 간소화된 엔드포인트입니다.
@@ -128,7 +134,11 @@ async def get_queue_stats():
 # ─────────────────────────────────────────────────────────────
 # Redis Emulator Endpoints (선택적 경량 Redis REST API)
 # ─────────────────────────────────────────────────────────────
-@router.post("/redis/exec", summary="HTTP Redis 커맨드 실행")
+@router.post(
+    "/redis/exec",
+    summary="HTTP Redis 커맨드 실행 (QUEUE_REDIS_EXEC_ENABLED + QUEUE_SECRET 필요)",
+    dependencies=[Depends(require_redis_exec)],
+)
 async def exec_redis_command(req: RedisExecRequest):
     """
     외부 Redis 없이 REST 요청으로 Redis 명령을 실행합니다.

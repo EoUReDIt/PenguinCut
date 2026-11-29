@@ -1,0 +1,59 @@
+{
+  "name": "story-target-30-oversupply",
+  "description": "모델이 예산보다 길게 답함 → 목표 30초로 축소.",
+  "mode": "story",
+  "targetSeconds": 30,
+  "videos": [
+    {
+      "id": "a",
+      "duration": 60,
+      "labels": [
+        [
+          5,
+          15
+        ],
+        [
+          40,
+          50
+        ]
+      ],
+      "response": {
+        "segments": [
+          {
+            "start": 2,
+            "end": 18,
+            "reason": "x"
+          },
+          {
+            "start": 38,
+            "end": 55,
+            "reason": "y"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "duration": 60,
+      "labels": [
+        [
+          20,
+          30
+        ]
+      ],
+      "response": {
+        "segments": [
+          {
+            "start": 15,
+            "end": 35,
+            "reason": "z"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "totalMin": 28.5,
+    "totalMax": 31.5
+  }
+}

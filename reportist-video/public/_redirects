@@ -1,0 +1,37 @@
+# 자동 생성 파일 (제안 0012). vercel.json을 고친 뒤 `npm run pages:config`로 다시 만드세요.
+# host 조건 redirect와 외부 rewrite는 옮기지 않는다 (scripts/generate-pages-config.mjs 참고).
+/studio.html /studio 301
+/studio/ /studio 301
+/index.html / 301
+/en / 301
+/en/ / 301
+/ko /ko/ 301
+/ja /ja/ 301
+/zh /zh/ 301
+/es /es/ 301
+/fr /fr/ 301
+/de /de/ 301
+/privacy /privacy/ 301
+/terms /terms/ 301
+/about /about/ 301
+/blog/introducing-penguincut /blog/introducing-penguincut/ 301
+/use-cases/youtube-highlights /use-cases/youtube-highlights/ 301
+/use-cases/travel-vlog-highlights /use-cases/travel-vlog-highlights/ 301
+/use-cases/sports-highlights /use-cases/sports-highlights/ 301
+/ko/privacy /ko/privacy/ 301
+/ko/terms /ko/terms/ 301
+/ko/about /ko/about/ 301
+/ko/blog/introducing-penguincut /ko/blog/introducing-penguincut/ 301
+/ko/use-cases/youtube-highlights /ko/use-cases/youtube-highlights/ 301
+/ko/use-cases/travel-vlog-highlights /ko/use-cases/travel-vlog-highlights/ 301
+/ko/use-cases/sports-highlights /ko/use-cases/sports-highlights/ 301
+/compare/opusclip-alternative /compare/opusclip-alternative/ 301
+/compare/capcut-alternative /compare/capcut-alternative/ 301
+/tools/youtube-highlight-maker /tools/youtube-highlight-maker/ 301
+/tools/video-to-shorts /tools/video-to-shorts/ 301
+/tools/extract-video-frames /tools/extract-video-frames/ 301
+/ko/compare/opusclip-alternative /ko/compare/opusclip-alternative/ 301
+/ko/compare/capcut-alternative /ko/compare/capcut-alternative/ 301
+/ko/tools/youtube-highlight-maker /ko/tools/youtube-highlight-maker/ 301
+/ko/tools/video-to-shorts /ko/tools/video-to-shorts/ 301
+/ko/tools/extract-video-frames /ko/tools/extract-video-frames/ 301

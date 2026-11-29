@@ -1,0 +1,164 @@
+{
+  "name": "quickcut-target-30",
+  "description": "1초 컷 2클립(40/60초), 목표 30초.",
+  "mode": "quick-cut",
+  "targetSeconds": 30,
+  "videos": [
+    {
+      "id": "a",
+      "duration": 40,
+      "response": {
+        "segments": [
+          {
+            "start": 1,
+            "end": 2
+          },
+          {
+            "start": 4,
+            "end": 5
+          },
+          {
+            "start": 7,
+            "end": 8
+          },
+          {
+            "start": 10,
+            "end": 11
+          },
+          {
+            "start": 13,
+            "end": 14
+          },
+          {
+            "start": 16,
+            "end": 17
+          },
+          {
+            "start": 19,
+            "end": 20
+          },
+          {
+            "start": 22,
+            "end": 23
+          },
+          {
+            "start": 25,
+            "end": 26
+          },
+          {
+            "start": 28,
+            "end": 29
+          },
+          {
+            "start": 31,
+            "end": 32
+          },
+          {
+            "start": 34,
+            "end": 35
+          }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "duration": 60,
+      "response": {
+        "segments": [
+          {
+            "start": 1.0,
+            "end": 2.0
+          },
+          {
+            "start": 3.5,
+            "end": 4.5
+          },
+          {
+            "start": 6.0,
+            "end": 7.0
+          },
+          {
+            "start": 8.5,
+            "end": 9.5
+          },
+          {
+            "start": 11.0,
+            "end": 12.0
+          },
+          {
+            "start": 13.5,
+            "end": 14.5
+          },
+          {
+            "start": 16.0,
+            "end": 17.0
+          },
+          {
+            "start": 18.5,
+            "end": 19.5
+          },
+          {
+            "start": 21.0,
+            "end": 22.0
+          },
+          {
+            "start": 23.5,
+            "end": 24.5
+          },
+          {
+            "start": 26.0,
+            "end": 27.0
+          },
+          {
+            "start": 28.5,
+            "end": 29.5
+          },
+          {
+            "start": 31.0,
+            "end": 32.0
+          },
+          {
+            "start": 33.5,
+            "end": 34.5
+          },
+          {
+            "start": 36.0,
+            "end": 37.0
+          },
+          {
+            "start": 38.5,
+            "end": 39.5
+          },
+          {
+            "start": 41.0,
+            "end": 42.0
+          },
+          {
+            "start": 43.5,
+            "end": 44.5
+          },
+          {
+            "start": 46.0,
+            "end": 47.0
+          },
+          {
+            "start": 48.5,
+            "end": 49.5
+          },
+          {
+            "start": 51.0,
+            "end": 52.0
+          },
+          {
+            "start": 53.5,
+            "end": 54.5
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "totalMin": 24,
+    "totalMax": 31.5
+  }
+}
