@@ -40,19 +40,17 @@ _Last updated: 2026-11-29._
   - The guide is `docs/architecture/cloudflare-pages.md`. The owner must do the dashboard and Access steps.
 
 ### In progress / next
-- Owner said (2026-11-29) "cycle through the PRs": treat the proposals as accepted and implement them in order. Each one stacks on the previous implementation branch.
-- All proposals 0001–0012 are implemented as a stack: #17 → #18 → #19 → #20 → #21 → #22 → #23 → #24 → #25 → #26 → #27 → #28, on top of `claude/docs-integration` (#16). **Nothing is merged to `main`.** The owner merges the stack in order.
+- **Merged (2026-11-29):** [#29](https://github.com/EoUReDIt/PenguinCut/pull/29) merged the whole stack (#16 docs integration → #17 … #28, proposals 0001–0012) into the fork's default branch `main-forked` as merge commit `1ad8e43`. #16–#28 are closed as superseded.
+- Still open against `main-forked`, from before the stack: #1 (English docs + Coolify), #2 (workflow) and #15 (baseline/changelog). #2 and #15 are already contained in the merge via `claude/docs-integration`; check whether anything is left before merging or closing them. #1 was not part of the stack.
 - Left over:
   - 0008b (beat sync + loudness hint; see the CHANGELOG Proposed table);
   - owner actions: rotate the old gateway secret; set `GATEWAY_ALLOWED_ORIGINS` and deploy the gateway before the front-ends; `QUEUE_ALLOWED_ORIGINS` if keeping a Space; the Cloudflare dashboard steps;
   - live tests: providers, Ollama, real footage, Vercel, the HF Space and Cloudflare.
-- Suggested order once accepted:
-  1. 0011 (security);
-  2. 0002 → 0001 / 0003 (AI backend choice);
-  3. 0005's eval harness → 0006 → 0008 / 0007 → 0009 → 0010.
+- New work branches off `main-forked` (not the stack branches, which are done).
 
 ### Gotchas
 - Pushing or merging to `main` **auto-deploys** (Vercel + Hugging Face). Leave work on branches.
+- This fork's default branch is `main-forked`; there is no remote `main` (`git fetch origin main` fails). The owner says nothing (Vercel/HF) is linked to the fork. Direct pushes to `main-forked` are blocked by a ruleset, so changes land through a PR; its "approval from someone other than the last pusher" requirement was relaxed by the owner on 2026-11-29.
 - The video app calls the **upstream owner's** gateway (the `vercel.json` `/v1` rewrite) and HF Space by default (see 0002).
 - The old gateway secret is still in git history (removed from the code in 0011). Never copy secret values into docs, commits or PRs.
 - Elysia 1.x hooks on a plugin are **local** by default. Use `{ as: 'scoped' }` (or `'global'`) when a plugin must guard the parent app's routes.
