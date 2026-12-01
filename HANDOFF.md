@@ -24,14 +24,14 @@ _Last updated: 2026-12-01._
 Run from repository root:
 ```bash
 npm run typecheck           # tsc -b --noEmit (also aliased as `npm run lint`)
-npm run verify:highlights   # 10 fixtures + 104 deterministic checks (all passing)
+npm run verify:highlights   # 10 fixtures + 113 deterministic checks (all passing)
 npm run build               # SEO page generation + tsc -b + vite build
 bash -n scripts/precheck.sh # Bash syntax check for precheck script
 ```
-**Last verified (2026-11-30):**
+**Last verified (2026-12-01):**
 - `npm run typecheck` ✅
 - `npm run build` ✅
-- `npm run verify:highlights` ✅ (`10 fixtures · violations 0 · mean recall 83.5% · mean |target err| 8.8%`; all check suites green including `music-beat & 4-seed pool: 5/5` and `improvements (0013-0015): 10/10`)
+- `npm run verify:highlights` ✅ (`10 fixtures · violations 0 · mean recall 83.5% · mean |target err| 8.8%`; all check suites green including `music-beat & 4-seed pool: 5/5` and `improvements: 19/19` covering `ISS-001`–`ISS-003`, `ISS-006`, `ISS-007`)
 - Dev server on port `3000` (`npm run dev`) ✅
 
 ### 3. Completed Work Summary
@@ -70,6 +70,7 @@ Follow the no-PR workflow: **`docs/ISSUES.md` → Draft `docs/proposals/NNNN-*.m
    - **Next proposal number:** `docs/proposals/0017-audio-loudness-model-hints.md`.
 
 ### Owner Manual / Live-Environment Checks Still Pending
+- **9:16 framing & WebCodecs export spot-check:** Switch a 16:9 clip to **9:16**, verify **Blur Fit** (default), **Fit**, and **Fill** (plus Cut Inspector horizontal crop slider) in live preview, and export an MP4 to confirm no `Codec reclaimed due to inactivity` error occurs.
 - **Local Ollama & Coolify live test:** Run `bash scripts/precheck.sh` (or `.\scripts\precheck.ps1`), deploy via Coolify (Base Directory `/PilotPenguin-Highlighters` or Docker Compose `/docker-compose.yml`), set `OLLAMA_UPSTREAM`, and test Settings → AI Backend → **Use /ollama proxy** → **Find Models** with a vision model (`qwen2.5vl:7b`).
 - **Hosted gateway (only if running one):** Rotate the old gateway secret (still in git history prior to `0011`) and set `GATEWAY_ALLOWED_ORIGINS`.
 
@@ -88,6 +89,8 @@ Follow the no-PR workflow: **`docs/ISSUES.md` → Draft `docs/proposals/NNNN-*.m
   - Any new AI transport/provider must go inside `runPrompt()` in `gatewayClient.ts` so both `0009` passes use it.
   - Any post-analysis edge adjustment must run **after** `fitSegmentsToTarget` and preserve `T ± 5%` via `restoreTargetBand()` (`highlightPolicy.ts`).
   - Any segment addition/removal must keep `FinalVideoResult.unusedSegments` and `seedPool` consistent (`handleRemove` / `handleRemoveVideos` in `App.tsx`).
+- **WebCodecs encoder lifecycle (`videoStitcherWebCodecs.ts`):** Always flush & close `VideoEncoder` immediately after `STEP C` (before audio decoding/mixing in `STEP D`), and only instantiate `AudioEncoder` after `OfflineAudioContext.startRendering()` completes—leaving either encoder open while idle triggers Chromium's `Codec reclaimed due to inactivity` error.
+- **Shared 9:16 framing math (`previewCompositorBase.ts`):** Live preview (`CenterPreviewStage.tsx`), WebCodecs export (`videoStitcherWebCodecs.ts`), MediaRecorder fallback (`videoStitcher.ts`), and `ProStudioView.tsx` all share `computeFramePlacement()` / `drawCompositorCoverFrame()`. Any new overlay option (like `portraitFitMode`) must also be compared in `handleOverlayOptionsChange` in `src/App.tsx`.
 - **Config/build side effects:**
   - After editing `PilotPenguin-Highlighters/vercel.json`, run `npm --prefix PilotPenguin-Highlighters run pages:config` so `public/_redirects` and `public/_headers` match (`verify:highlights` enforces this).
   - `npm run build` runs `npm run seo`, which updates generated timestamps in `index.html` and `public/**/index.html` — revert those diffs unless doing SEO work.
