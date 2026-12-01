@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "workspaces": [
-    "reportist-video"
+    "PilotPenguin-Highlighters"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=reportist-video -- --host 0.0.0.0 --port 3000",
-    "build": "npm run build --workspace=reportist-video",
-    "start": "npm run preview --workspace=reportist-video -- --host 0.0.0.0 --port 3000",
-    "typecheck": "npm run typecheck --workspace=reportist-video",
-    "verify:highlights": "npm run verify:highlights --workspace=reportist-video"
+    "dev": "npm --prefix PilotPenguin-Highlighters run dev -- --host 0.0.0.0 --port 3000",
+    "build": "npm --prefix PilotPenguin-Highlighters run build",
+    "start": "npm --prefix PilotPenguin-Highlighters run preview -- --host 0.0.0.0 --port 3000",
+    "typecheck": "npm --prefix PilotPenguin-Highlighters run typecheck",
+    "lint": "npm --prefix PilotPenguin-Highlighters run typecheck",
+    "verify:highlights": "npm --prefix PilotPenguin-Highlighters run verify:highlights"
   }
 }

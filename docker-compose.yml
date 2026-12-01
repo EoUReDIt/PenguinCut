@@ -1,0 +1,74 @@
+# ==============================================================================
+# PenguinCut — Home-Lab Docker Compose
+# ==============================================================================
+# Quick Start:
+#   1. Run precheck first:   bash scripts/precheck.sh   (or .\scripts\precheck.ps1)
+#   2. Start PenguinCut:     docker compose up -d --build
+#   3. Open in browser:      http://localhost:8080/studio
+#
+# Optional: Start PenguinCut + local Ollama together:
+#   docker compose --profile ollama up -d --build
+#   docker compose exec ollama ollama pull qwen2.5vl:7b
+#
+# In Coolify / Dockge / Portainer:
+#   You can deploy this file directly using the "Docker Compose" build pack.
+# ==============================================================================
+
+services:
+  penguincut:
+    build:
+      context: ./PilotPenguin-Highlighters
+      dockerfile: Dockerfile
+      args:
+        # Optional build-time variables (all can be left blank for BYOK or Ollama)
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+        VITE_YOUTUBE_API_KEY: ${VITE_YOUTUBE_API_KEY:-}
+        VITE_GATEWAY_URL: ${VITE_GATEWAY_URL:-}
+        VITE_ANALYZER_QUEUE_URL: ${VITE_ANALYZER_QUEUE_URL:-}
+        VITE_ANALYZER_QUEUE_ENABLED: ${VITE_ANALYZER_QUEUE_ENABLED:-false}
+    container_name: penguincut
+    restart: unless-stopped
+    ports:
+      # Change PENGUINCUT_PORT in .env if 8080 is already taken (e.g. 8088)
+      - "${PENGUINCUT_PORT:-8080}:80"
+    environment:
+      # Runtime upstream for nginx /v1 proxy (NO trailing slash!)
+      GATEWAY_UPSTREAM: ${GATEWAY_UPSTREAM:-https://seedtick-ai-gateway.vercel.app}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ----------------------------------------------------------------------------
+  # Optional Local AI Vision Backend (Ollama)
+  # Only starts when you pass: docker compose --profile ollama up -d
+  # ----------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: penguincut-ollama
+    profiles:
+      - ollama
+    restart: unless-stopped
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    environment:
+      # Allows your browser (from Coolify / LAN IP) to call Ollama without CORS errors
+      OLLAMA_ORIGINS: "*"
+      OLLAMA_HOST: "0.0.0.0:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # Uncomment the block below if your home-lab server has an NVIDIA GPU
+    # with the NVIDIA Container Toolkit installed:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_data:

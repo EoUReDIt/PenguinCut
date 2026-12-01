@@ -13,7 +13,7 @@ After modifying code in any service, run its verification commands yourself and 
 | `reportist-analyzer/` | Python 3.11+, FastAPI, pytest, Ruff | `pytest -q` (+ `ruff check <changed-files>`) |
 | `reportist-chat/` | Vite, React 19, TS, oxlint | `npm run lint && npm run typecheck` |
 | `reportist-game/` | Vite, React 19, TS | `npm run typecheck` |
-| `reportist-video/` | Vite, React 19, TS | `npm run typecheck && npm run verify:highlights` |
+| `PilotPenguin-Highlighters/` | Vite, React 19, TS | `npm run typecheck && npm run verify:highlights` |
 | `promo-penguincut/` | HyperFrames | Read `promo-penguincut/AGENTS.md`; run `npm run check` |
 
 ## Self-Verification Loop
@@ -62,7 +62,7 @@ The proposal doc and `HANDOFF.md` are the source of truth, so any agent can cont
 
 - **System architecture / data pipeline** → `docs/architecture/overview.md`
 - **Self-hosting with Coolify (Dockerfiles, env vars, build packs)** → `docs/architecture/coolify.md`
-- **Private hosting of reportist-video on Cloudflare Pages + Access** → `docs/architecture/cloudflare-pages.md`
+- **Private hosting of PilotPenguin-Highlighters on Cloudflare Pages + Access** → `docs/architecture/cloudflare-pages.md`
 - **TS / Python coding standards** → `docs/rules/coding-standards.md`
 - **Linter / typecheck / CI setup** → `docs/rules/lint-config.md`
 - **Issue triage (UI / bug / complex change)** → `.agents/skills/handle-issue/SKILL.md`

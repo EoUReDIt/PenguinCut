@@ -4,7 +4,7 @@ The baton between agents. **Read it after `AGENTS.md`, and rewrite "Current stat
 
 ## Current state
 
-_Last updated: 2026-11-29 (AI Studio workspace isolation & audit)._
+_Last updated: 2026-11-30 (renamed `reportist-video/` → `PilotPenguin-Highlighters/`, added `docker-compose.yml`, WSL precheck & root `README.md`)._
 
 ### Workspace Cleanup & Import Completion Changelog (`/delete/` Permanently Removed)
 
@@ -46,15 +46,17 @@ All items unrelated to the **PenguinCut AI video highlight clipper (`reportist-v
 - `reportist-logo-120x120.png`, `reportist-logo-circle-120x120.png`, `reportist-logo-fill-120x120.png` (3 files) — Root Reportist stock-app logos.
 - `reportist-video-bun.lock` (1 file) — Unused Bun lockfile.
 
-#### Preserved in Place for `reportist-video` (PenguinCut)
-- `reportist-video/` — Complete AI video highlight clipper app (landing pages + Studio + highlight pipeline + eval harness).
-- `brand-assets/` — PenguinCut avatar assets referenced by `reportist-video/docs/launch/README.md` and `reportist-video/docs/youtube-upload-kit.md`.
-- `docs/changelog/` — Includes `docs/changelog/eval/highlights-results.json` written by `reportist-video/scripts/eval-highlights.mjs`, plus `BASELINE.md` and `CHANGELOG.md`.
+#### Preserved & Active Structure for `PilotPenguin-Highlighters` (renamed from `reportist-video`)
+- `PilotPenguin-Highlighters/` — Complete AI video highlight clipper app (landing pages + Studio + highlight pipeline + eval harness; package name `pilotpenguin-highlighters`).
+- `brand-assets/` — PenguinCut avatar assets referenced by `PilotPenguin-Highlighters/docs/launch/README.md` and `PilotPenguin-Highlighters/docs/youtube-upload-kit.md`.
+- `docs/changelog/` — Includes `docs/changelog/eval/highlights-results.json` written by `PilotPenguin-Highlighters/scripts/eval-highlights.mjs`, plus `BASELINE.md` and `CHANGELOG.md`.
 - `docs/proposals/` — PenguinCut proposals `0001`–`0012`.
-- `docs/architecture/` — `cloudflare-pages.md`, `coolify.md`, `deployment.md` (cover `reportist-video` deployment & endpoints).
+- `docs/architecture/` — `cloudflare-pages.md`, `coolify.md`, `deployment.md`, `gpu-acceleration.md` (cover `PilotPenguin-Highlighters` deployment, endpoints, and hardware notes).
 - `docs/rules/` & `docs/README.md` — Repo conventions (`coding-standards.md`, `git-convention.md`, `lint-config.md`).
-- `HANDOFF.md`, `AGENTS.md`, `.env.example`, `.gitignore`, `.gitattributes` — Root docs & config.
-- `package.json` — Root npm workspace wrapper pointed at `reportist-video` (`--host 0.0.0.0 --port 3000`).
+- `README.md`, `HANDOFF.md`, `AGENTS.md`, `.env.example`, `.gitignore`, `.gitattributes` — Root docs (original source attribution, deviations, precheck, Coolify & Docker Compose guides) & config.
+- `docker-compose.yml` — Home-lab Docker Compose stack for PenguinCut (`penguincut`) with optional `ollama` profile (`OLLAMA_ORIGINS=*`).
+- `scripts/precheck.ps1`, `scripts/precheck.sh` — Beginner-friendly PowerShell & Bash/WSL home-lab preflight checks (WSL1/2, Coolify, Docker, proxy, ports, disk/RAM, `docker-compose.yml`, build files, registries, and optional Ollama).
+- `package.json` — Root npm workspace wrapper pointed at `PilotPenguin-Highlighters` (`--host 0.0.0.0 --port 3000`).
 
 ---
 
@@ -95,9 +97,9 @@ All items unrelated to the **PenguinCut AI video highlight clipper (`reportist-v
 - **Merged (2026-11-29):** [#29](https://github.com/EoUReDIt/PenguinCut/pull/29) merged the whole stack (#16 docs integration → #17 … #28, proposals 0001–0012) into the fork's default branch `main-forked` as merge commit `1ad8e43`. #16–#28 are closed as superseded.
 - No open PRs. #2 (workflow) and #15 (baseline/changelog) were closed on 2026-11-29: they were already in `main-forked` through `claude/docs-integration` (#29).
 - Left over:
-  - 0008b (beat sync + loudness hint; see the CHANGELOG Proposed table);
+  - 0008b (loudness-to-model hint; beat sync is now implemented via Music-Assisted Clipping);
   - owner actions: rotate the old gateway secret; set `GATEWAY_ALLOWED_ORIGINS` and deploy the gateway before the front-ends; `QUEUE_ALLOWED_ORIGINS` if keeping a Space; the Cloudflare dashboard steps;
-  - live tests: providers, Ollama, real footage, Vercel, the HF Space and Cloudflare.
+  - live tests: live app testing done; still pending: local Ollama and home-lab / cloud deployment checks (Coolify, Vercel, Cloudflare).
 - New work branches off `main-forked` (not the stack branches, which are done).
 
 ### Gotchas
@@ -105,16 +107,12 @@ All items unrelated to the **PenguinCut AI video highlight clipper (`reportist-v
 - This fork's default branch is `main-forked`; there is no remote `main` (`git fetch origin main` fails). The owner says nothing (Vercel/HF) is linked to the fork. Direct pushes to `main-forked` are blocked by a ruleset, so changes land through a PR; its "approval from someone other than the last pusher" requirement was relaxed by the owner on 2026-11-29.
 - The video app calls the **upstream owner's** gateway (the `vercel.json` `/v1` rewrite) and HF Space by default (see 0002).
 - The old gateway secret is still in git history (removed from the code in 0011). Never copy secret values into docs, commits or PRs.
-- Elysia 1.x hooks on a plugin are **local** by default. Use `{ as: 'scoped' }` (or `'global'`) when a plugin must guard the parent app's routes.
-- Pure functions in `reportist-video` that import `gatewayClient.ts` need `import.meta.env`, so plain `node` can't run them. Load them through Vite SSR (`createServer` + `ssrLoadModule`); 0005's harness does this.
-- `reportist-analyzer` has no venv in a fresh clone: `python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt pytest pytest-asyncio ruff` (`.venv` is gitignored). `test_screener_run_route` fails without access to the Toss API (sandbox network); that is pre-existing.
-- `reportist-analyzer` queue tests must send `QUEUE_SECRET` (monkeypatch `settings`), because `/api/queue/*` is fail-closed.
-- `reportist-chat` and `reportist-game` have no `node_modules` in a fresh clone and use `bun.lock`: run `bun install --frozen-lockfile` before their checks.
+- Pure functions in `PilotPenguin-Highlighters` that import `gatewayClient.ts` need `import.meta.env`, so plain `node` can't run them. Load them through Vite SSR (`createServer` + `ssrLoadModule`); 0005's harness does this.
 - AI provider mode (`reportist_ai_provider_mode_v1`) is `gateway` | `byok` | `local`. `ModelSelectorModal` sets `gateway`/`byok`, so picking a model there leaves local mode.
 - `gatewayClient.ts`: any new transport (provider, queue change) goes inside `runPrompt()` so both 0009 passes use it.
 - Anything new that adds or removes segments after analysis must also keep `FinalVideoResult.unusedSegments` consistent (see `handleRemove` in `App.tsx`).
-- After editing `reportist-video/vercel.json`, run `npm run pages:config` and commit `public/_redirects` and `public/_headers` (`verify:highlights` checks that they match).
-- `npm run build` in `reportist-video` reruns the SEO generator, which rewrites dates in `index.html` and `public/**/index.html`. Revert those unless the task is SEO.
-- `reportist-video` verification: `npm run typecheck && npm run verify:highlights`. The harness covers only the deterministic code; still check model behavior manually against `docs/changelog/BASELINE.md` §4.
+- After editing `PilotPenguin-Highlighters/vercel.json`, run `npm run pages:config` and commit `public/_redirects` and `public/_headers` (`verify:highlights` checks that they match).
+- `npm run build` in `PilotPenguin-Highlighters` reruns the SEO generator, which rewrites dates in `index.html` and `public/**/index.html`. Revert those unless the task is SEO.
+- `PilotPenguin-Highlighters` verification: `npm run typecheck && npm run verify:highlights`. The harness covers only the deterministic code; still check model behavior manually against `docs/changelog/BASELINE.md` §4.
 - Anything that changes cut edges after analysis must run **after** `fitSegmentsToTarget` (or the fit undoes it) and must keep the total within `T ± 5 %`; use `restoreTargetBand()` from `highlightPolicy.ts` (0007 and 0008 do).
 - BYOK `transport` missing means **gateway** (legacy configs); only new saves default to `direct`. Read keys via `getStoredUserApiKeyConfig()` (it checks sessionStorage first), never localStorage directly.

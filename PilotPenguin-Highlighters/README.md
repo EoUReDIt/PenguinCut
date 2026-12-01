@@ -1,5 +1,7 @@
 # PenguinCut (penguincut.com)
 
+> **Self-hosted home-lab guide:** See the root [`README.md`](../README.md) for original-source attribution, fork deviations, `scripts/precheck.sh` / `precheck.ps1` usage, Coolify setup, and `docker-compose.yml` instructions.
+
 > **AI-powered dramatic video highlight generator**
 > A web application where AI precisely finds only the most dramatic, decisive moments across multiple videos and stitches them together directly in the browser into one finished highlight video.
 
@@ -55,7 +57,7 @@ bun run build
 
 ### Step 1: Create the Vercel project
 1. In the [Vercel dashboard](https://vercel.com), click **Add New...** → **Project**
-2. Deploy with this repository's `reportist-video` directory set as the root.
+2. Deploy with this repository's `PilotPenguin-Highlighters` directory set as the root.
 3. Go to the project's **Settings** → **Domains** menu.
 4. Enter **`penguincut.com`** in the domain field and click **Add**.
 5. Also add **`www.penguincut.com`** and set it to **Redirect** to `penguincut.com`.

@@ -2,7 +2,7 @@
 
 ## Architecture
 - [GPU Hardware Acceleration (WebCodecs)](architecture/gpu-acceleration.md) — How PenguinCut uses GPU decoding, compositing, and H.264 encoding instead of CPU/WASM transcoding.
-- [Cloudflare Pages Hosting](architecture/cloudflare-pages.md) — Private hosting setup for `reportist-video`.
+- [Cloudflare Pages Hosting](architecture/cloudflare-pages.md) — Private hosting setup for `PilotPenguin-Highlighters`.
 - [Coolify Self-Hosting](architecture/coolify.md) — Dockerfiles and self-hosting notes.
 - [Deployment](architecture/deployment.md) — Deployment configuration and endpoints.
 
