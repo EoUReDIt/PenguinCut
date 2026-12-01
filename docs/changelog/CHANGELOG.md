@@ -19,6 +19,15 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-12-01: WebCodecs codec-reclamation resilience & 9:16 portrait video alignment
+- **Tracked in:** `docs/ISSUES.md` (`ISS-006`, `ISS-007`)   **PR / branch:** local workspace
+- **Service(s):** PilotPenguin-Highlighters
+- **What changed:**
+  - **WebCodecs (`ISS-006`):** Added `src/services/webCodecsResilience.ts` and updated `src/services/videoStitcherWebCodecs.ts` to flush/close `VideoEncoder` immediately after video frame encoding (`STEP C`) before audio decoding/mixing (`STEP D`), lazily create/configure `AudioEncoder` only after `OfflineAudioContext.startRendering()` completes, auto-recover from mid-stream `Codec reclaimed due to inactivity` errors (up to 3x with keyframe sync), and release codecs/OPFS targets on any export failure.
+  - **9:16 Alignment (`ISS-007`):** Added `PortraitFitMode` (`'blur-fit' | 'contain' | 'cover'`) and shared `computeFramePlacement()` in `src/services/previewCompositorBase.ts`. Portrait 9:16 now defaults to `'blur-fit'` (100% of 16:9 footage visible centered over a fast cross-browser blurred backdrop with zero cutoff) across live preview, WebCodecs export, and MediaRecorder export. Added global **9:16 Fit** chips (`Blur Fit` / `Fit` / `Fill`) in `PreviewDisplayToggles.tsx` and per-cut **9:16 Alignment** + horizontal crop slider in `CutInspectorPanel.tsx`.
+- **Baseline changed:** yes (intentional UX fix — 9:16 portrait framing of 16:9 sources now defaults to uncropped `blur-fit` instead of center-crop `cover`; users can switch back to `Fill`/`cover` with one click).
+- **Verification:** `npm run typecheck` ✅, `npm run verify:highlights` ✅ (includes 9 new unit checks for `0016`/`0017`), `npm run build` ✅.
+
 ### 2026-11-30: Stale title/caption reset, editable Outro Name, and `/ollama` reverse proxy
 - **Proposal:** 0013, 0014, 0015 (proposed & implemented directly without PR access; tracked in `docs/ISSUES.md` as `ISS-001`–`ISS-003`)   **PR / branch:** local workspace
 - **Service(s):** PilotPenguin-Highlighters, docker-compose

@@ -31,6 +31,7 @@ import {
   getStoredOutroName,
   getStoredOutroTemplate,
   getStoredOutroText,
+  getStoredPortraitFitMode,
   getStoredShowIntro,
   getStoredShowOutro,
   getStoredShowCredit,
@@ -191,6 +192,7 @@ export function createDefaultOverlayOptions(defaultTitleText = ''): VideoOverlay
     outroDurationSec: getStoredOutroDuration(),
     outroText: getStoredOutroText(),
     outroName: getStoredOutroName(),
+    portraitFitMode: getStoredPortraitFitMode(),
     showChapterBridge: false,
   };
 }

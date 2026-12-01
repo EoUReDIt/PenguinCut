@@ -400,8 +400,9 @@ const CenterPreviewStageImpl = ({
       const video = videoRefs.current.get(seg.sourceVideoId);
       const videoReady = Boolean(video && video.readyState >= 2 && video.videoWidth > 0);
 
+      const frameDrawOptions = { fitMode: overlayOptions.portraitFitMode };
       if (video && videoReady && !failedVideoIds.has(seg.sourceVideoId)) {
-        drawCompositorCoverFrame(ctx, video, source, seg, frame);
+        drawCompositorCoverFrame(ctx, video, source, seg, frame, frameDrawOptions);
       } else if (source) {
         // 이미지 폴백은 회전이 픽셀에 구워져 있으므로 회전값을 다시 적용하지 않는다.
         const flatSegment = { ...seg, rotation: 0 };
@@ -409,14 +410,14 @@ const CenterPreviewStageImpl = ({
         // 1단계: 분석 중 생성된 썸네일을 즉시 깔아 검은 화면을 없앤다.
         const thumbnail = getCachedThumbnail(source.thumbnailUrl, bumpRedraw);
         if (thumbnail) {
-          drawCompositorCoverFrame(ctx, thumbnail, flatSource, flatSegment, frame);
+          drawCompositorCoverFrame(ctx, thumbnail, flatSource, flatSegment, frame, frameDrawOptions);
         } else if (failedVideoIds.has(seg.sourceVideoId)) {
           // 2단계: <video> 복구 불가 영상은 WebCodecs로 컷 시점 키프레임을 1회 디코딩한다.
           const key = `${seg.sourceVideoId}:${seg.id}`;
           const cachedUrl = getCachedCodecFrame(key);
           const frameImage = cachedUrl ? getCachedThumbnail(cachedUrl, bumpRedraw) : null;
           if (frameImage) {
-            drawCompositorCoverFrame(ctx, frameImage, flatSource, flatSegment, frame);
+            drawCompositorCoverFrame(ctx, frameImage, flatSource, flatSegment, frame, frameDrawOptions);
           } else if (!cachedUrl) {
             const local = Math.max(0, Math.min(seg.duration || 0, playhead - activeItem.start));
             const targetTime = Math.max(0, (seg.start || 0) + local);
@@ -612,6 +613,7 @@ const CenterPreviewStageImpl = ({
 
       <PreviewDisplayToggles
         overlayOptions={overlayOptions}
+        orientation={orientation}
         onUpdateOverlay={onUpdateOverlay}
         hasSegments={model.items.some((i) => i.kind === 'segment')}
         isBusy={isProcessing || isExporting}

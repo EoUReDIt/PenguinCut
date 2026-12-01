@@ -15,6 +15,8 @@ Workflow: **Open Issue (`docs/ISSUES.md`) → Proposal (`docs/proposals/NNNN-*.m
 | `ISS-003` | Improvement | Optional same-origin `/ollama` reverse proxy for HTTPS Coolify self-hosting | High | Implemented | [0015](proposals/0015-ollama-same-origin-proxy.md) |
 | `ISS-004` | Improvement | Save & restore editing sessions (local persistence / project JSON import-export) | Medium | Open | — |
 | `ISS-005` | Improvement | Audio loudness / excitement hints passed to AI vision model (`0008b`) | Medium | Open | [0008](proposals/0008-audio-aware-cuts.md) |
+| `ISS-006` | Bug | WebCodecs `VideoEncoder error: Codec reclaimed due to inactivity` during MP4 export | High | Implemented | — |
+| `ISS-007` | Bug | 16:9 videos cut off when switched to 9:16 portrait mode (preview & export) | High | Implemented | — |
 
 ---
 
@@ -59,3 +61,15 @@ Workflow: **Open Issue (`docs/ISSUES.md`) → Proposal (`docs/proposals/NNNN-*.m
 - **Severity:** Medium
 - **Reported:** 2026-11-29 (deferred from Proposal `0008`)
 - **Notes:** Pass a lightweight per-second loudness/excitement summary (cheers, laughter, reactions) into the vision prompt so the AI catches high-energy audio moments that look visually quiet.
+
+### `ISS-006` — WebCodecs `VideoEncoder error: Codec reclaimed due to inactivity` during MP4 export
+- **Type:** Bug
+- **Severity:** High
+- **Reported:** 2026-12-01
+- **Root cause & fix:** `videoEncoder` stayed open and idle during the entire `STEP D` audio decode/mix/render phase (10–40s), and `audioEncoder` stayed open during the entire video encoding phase (`STEP A–C`), causing Chromium to reclaim the idle hardware codec. Fixed in `videoStitcherWebCodecs.ts` + `webCodecsResilience.ts`: flush & close `videoEncoder` immediately after `STEP C`, lazily instantiate/configure `audioEncoder` only after `OfflineAudioContext.startRendering()` finishes, add automatic mid-stream `VideoEncoder` recovery (up to 3x with keyframe sync), and ensure failed exports always release encoders and OPFS targets.
+
+### `ISS-007` — 16:9 videos cut off when switched to 9:16 portrait mode (preview & export)
+- **Type:** Bug
+- **Severity:** High
+- **Reported:** 2026-11-30
+- **Root cause & fix:** `drawCompositorCoverFrame()` unconditionally center-cropped 16:9 sources (`Math.max` cover scale), slicing off ~68% of the frame width in both live preview and MP4 export. Fixed in `previewCompositorBase.ts`, `videoStitcherWebCodecs.ts`, `videoStitcher.ts`, `PreviewDisplayToggles.tsx`, and `CutInspectorPanel.tsx`: 9:16 portrait mode now defaults to `blur-fit` (entire 16:9 video centered with zero cutoff over a fast cross-browser blurred backdrop), with one-click switching between `Blur Fit`, `Fit` (black bars), and `Fill` (cover crop + per-cut horizontal crop alignment slider).

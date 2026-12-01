@@ -15,6 +15,14 @@ export type VideoOrientation = 'landscape' | 'portrait';
 /** 세로(9:16) 프로젝트의 플랫폼 프리셋 - 세이프 영역과 UI 문구가 달라진다. */
 export type PortraitPlatform = 'instagram' | 'youtube' | 'tiktok';
 
+/**
+ * 세로(9:16) 프레임에서 가로(16:9) 등 비율이 다른 영상을 배치하는 방식 (Proposal 0017 / ISS-007).
+ * - 'blur-fit': 영상 전체를 잘림 없이 중앙 배치 + 흐림 배경 채우기 (기본값)
+ * - 'contain': 영상 전체를 잘림 없이 중앙 배치 + 검정 여백(레터박스)
+ * - 'cover': 프레임을 꽉 채우도록 확대 크롭 (좌우 위치 조정 가능)
+ */
+export type PortraitFitMode = 'blur-fit' | 'contain' | 'cover';
+
 export interface HighlightSegment {
   id: string;
   sourceVideoId: string;
@@ -27,6 +35,7 @@ export interface HighlightSegment {
   volume?: number; // 볼륨 배율 (0.0 ~ 1.5, 기본값 1.0)
   cropOffsetYRatio?: number; // 세로 영상 크롭 상단 편향 (0.0 ~ 1.0, 기본값 0.25)
   cropOffsetXRatio?: number; // 가로 영상 → 세로 프레임 크롭 좌우 편향 (0.0 ~ 1.0, 기본값 0.5 = 중앙)
+  fitMode?: PortraitFitMode; // 세로(9:16) 출력 시 개별 컷 맞춤 방식 오버라이드
   // 씬별 자막 및 위치 속성
   subtitleDate?: string;    // 씬 촬영 날짜 (예: '9월 10일')
   subtitleTitle?: string;   // 씬 제목/자막 문구 (AI 추천 또는 사용자 입력)
@@ -259,6 +268,8 @@ export interface VideoOverlayOptions {
   /** 아웃트로 끝에 PenguinCut 크레딧 표시 (무료, 기본 true — false로 끌 수 있음) */
   showCredit?: boolean;
   creditText?: string;
+  /** 세로(9:16) 출력 시 가로 영상 정렬·맞춤 방식 (기본 'blur-fit' — 잘림 없이 전체 표시) */
+  portraitFitMode?: PortraitFitMode;
 }
 
 export type BridgeDateTemplateId =

@@ -306,6 +306,7 @@ export function App() {
         prev.chapterBridgeLocationTemplate === newOpts.chapterBridgeLocationTemplate &&
         prev.bgmFitToVideo === newOpts.bgmFitToVideo &&
         prev.showCredit === newOpts.showCredit &&
+        prev.portraitFitMode === newOpts.portraitFitMode &&
         prev.introVideoFile === newOpts.introVideoFile &&
         prev.outroVideoFile === newOpts.outroVideoFile
       ) {

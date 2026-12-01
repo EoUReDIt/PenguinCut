@@ -6,13 +6,13 @@ The baton between agents. **Read it after `AGENTS.md`, and rewrite "Current stat
 
 ## Current State
 
-_Last updated: 2026-11-30._
+_Last updated: 2026-12-01._
 
 ### 1. Workspace Identity & Key Paths
 - **App folder:** `PilotPenguin-Highlighters/` *(renamed from `reportist-video/`; npm package name: `pilotpenguin-highlighters`)*.
 - **Origin & deviation:** Standalone, self-hosted fork of PenguinCut (`penguincut.com` / Seedtick / [`EoUReDIt/PenguinCut`](https://github.com/EoUReDIt/PenguinCut)). All 652 unrelated monorepo files (`reportist-admin`, `reportist-analyzer`, `reportist-ai-gateway`, `reportist-chat`, `reportist-game`, stock docs) were permanently deleted on 2026-11-29 (cataloged in [`docs/changelog/deleted-files.md`](docs/changelog/deleted-files.md)).
 - **Source-of-truth docs (no GitHub Issue/PR access):**
-  - Open issues & backlog: [`docs/ISSUES.md`](docs/ISSUES.md) (`ISS-001`–`ISS-005`)
+  - Open issues & backlog: [`docs/ISSUES.md`](docs/ISSUES.md) (`ISS-001`–`ISS-007`; open: `ISS-004`, `ISS-005`)
   - Proposals (`0001`–`0015`): [`docs/proposals/README.md`](docs/proposals/README.md)
   - Regression baseline & changelog: [`docs/changelog/BASELINE.md`](docs/changelog/BASELINE.md), [`docs/changelog/CHANGELOG.md`](docs/changelog/CHANGELOG.md)
   - Home-lab & deployment docs: [`README.md`](README.md), [`docs/architecture/coolify.md`](docs/architecture/coolify.md), [`docs/architecture/cloudflare-pages.md`](docs/architecture/cloudflare-pages.md), [`docs/architecture/gpu-acceleration.md`](docs/architecture/gpu-acceleration.md)
@@ -49,6 +49,9 @@ bash -n scripts/precheck.sh # Bash syntax check for precheck script
   - **`ISS-001` / `0013`:** Fresh titles & captions on back-to-back videos (`src/services/projectTitleState.ts`, `src/App.tsx`). Tracks `lastAiGeneratedTitleRef` + `lastAnalyzedVideoSigRef`, clears stale AI titles on full removal or new runs, resets stale contextual `subtitleTitle` on reused clips when video sets change, and synthesizes fresh titles before `refineSubtitlesWithContext`.
   - **`ISS-002` / `0014`:** Editable **Outro display name** (`outroName` in `src/types/video.ts`, `src/services/introOutroStorage.ts`, `src/components/studio-v2/types.ts`, `IntroOutroInspectorPanel.tsx`, and `resolveOutroDisplayName` across all 6 outro templates in `hyperframesIntroOutroRenderer.ts` — live preview, thumbnails, and MP4 export; legacy `'Reportist'` fallback replaced with `'PilotPenguin'`).
   - **`ISS-003` / `0015`:** Optional same-origin `/ollama/` reverse proxy (`nginx/default.conf.template` using runtime variable `$ollama_upstream` + Docker DNS resolver so nginx never crashes when Ollama is absent; `ENV OLLAMA_UPSTREAM` in `Dockerfile` and `docker-compose.yml`; `SAME_ORIGIN_OLLAMA_BASE_URL = '/ollama'` in `localAiClient.ts`; one-click **Use /ollama proxy** chip + HTTPS mixed-content hint in `AiBackendSettings.tsx`).
+- **WebCodecs & 9:16 Alignment Fixes (2026-12-01):**
+  - **`ISS-006`:** Fixed `[WebCodecs] VideoEncoder error: Codec reclaimed due to inactivity.` (`src/services/webCodecsResilience.ts`, `src/services/videoStitcherWebCodecs.ts`) by flushing/closing `VideoEncoder` immediately after `STEP C` (before audio decode/mix), creating `AudioEncoder` lazily after `OfflineAudioContext.startRendering()`, auto-recovering mid-stream reclamation up to 3× with keyframes, and releasing encoders/OPFS targets on any error.
+  - **`ISS-007`:** Fixed 16:9 → 9:16 video cutoff across live preview and both exporters (`computeFramePlacement` in `src/services/previewCompositorBase.ts`, `videoStitcherWebCodecs.ts`, `videoStitcher.ts`, `PreviewDisplayToggles.tsx`, `CutInspectorPanel.tsx`). Portrait 9:16 now defaults to `blur-fit` (uncropped full video centered over a fast blurred backdrop), with `Blur Fit` / `Fit` / `Fill` toggles and per-cut horizontal crop alignment.
 
 ---
 

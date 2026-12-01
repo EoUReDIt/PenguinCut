@@ -93,6 +93,8 @@ export const RightInspectorDrawer = ({
           <CutInspectorPanel
             segment={segment}
             thumbnailUrl={thumbnailUrl}
+            orientation={orientation}
+            portraitFitMode={overlayOptions.portraitFitMode}
             onUpdateSegment={onUpdateSegment}
             onDelete={onDeleteSegment}
             onTrim={onTrimSegment}

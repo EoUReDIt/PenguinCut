@@ -646,9 +646,11 @@ export async function stitchHighlightedSegments({
     }
   };
 
-  // 프레임(가로 16:9 / 세로 9:16)에 원본 영상을 소스 영역 스마트 크롭으로 100% 꽉 채워 그림
+  // 프레임(가로 16:9 / 세로 9:16) 맞춤 드로잉 (9:16 기본 blur-fit으로 잘림 방지)
   const drawCoverFrame = (video: HTMLVideoElement, vItem?: VideoItem, segment?: HighlightSegment) => {
-    drawCompositorCoverFrame(ctx, video, vItem, segment, frame);
+    drawCompositorCoverFrame(ctx, video, vItem, segment, frame, {
+      fitMode: overlayOptions?.portraitFitMode,
+    });
   };
 
   // 세그먼트별 오버레이 오프스크린 캔버스 단일 재사용 (세그먼트 전환 시마다 덮어쓰기하여 N개 캔버스 메모리 누적 원천 차단)

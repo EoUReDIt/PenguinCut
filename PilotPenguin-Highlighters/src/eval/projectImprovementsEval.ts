@@ -12,6 +12,11 @@ import {
   normalizeLocalBaseUrl,
   SAME_ORIGIN_OLLAMA_BASE_URL,
 } from '../services/localAiClient.ts';
+import {
+  isCodecReclaimedError,
+  normalizeVideoChunkMeta,
+} from '../services/webCodecsResilience.ts';
+import { computeFramePlacement } from '../services/previewCompositorBase.ts';
 
 export interface ImprovementCheckResult {
   name: string;
@@ -137,6 +142,146 @@ export function runProjectImprovementsChecks(): ImprovementCheckResult[] {
       ok: chatUrl === '/ollama/v1/chat/completions',
       got: chatUrl,
       expect: '/ollama/v1/chat/completions',
+    });
+  }
+
+  // --- ISS-006: WebCodecs codec reclamation resilience ---
+  {
+    const reclaimed = isCodecReclaimedError(new Error('Codec reclaimed due to inactivity.'));
+    results.push({
+      name: '0016: detects Chromium codec reclaimed due to inactivity error',
+      ok: reclaimed === true,
+      got: reclaimed,
+      expect: true,
+    });
+
+    const closedErr = isCodecReclaimedError({ name: 'InvalidStateError', message: 'Cannot call encode on a closed codec.' });
+    results.push({
+      name: '0016: detects closed codec InvalidStateError',
+      ok: closedErr === true,
+      got: closedErr,
+      expect: true,
+    });
+
+    const unrelated = isCodecReclaimedError(new Error('Unsupported video resolution'));
+    results.push({
+      name: '0016: does not misclassify unrelated WebCodecs errors as reclamation',
+      ok: unrelated === false,
+      got: unrelated,
+      expect: false,
+    });
+
+    const normalizedMeta = normalizeVideoChunkMeta({
+      decoderConfig: {
+        codec: 'avc1.640028',
+        colorSpace: null as unknown as VideoColorSpaceInit,
+      },
+    });
+    results.push({
+      name: '0016: normalizes null decoderConfig.colorSpace to undefined for mp4-muxer',
+      ok: normalizedMeta?.decoderConfig?.colorSpace === undefined,
+      got: normalizedMeta?.decoderConfig?.colorSpace,
+      expect: undefined,
+    });
+  }
+
+  // --- ISS-007: 9:16 video alignment (16:9 -> 9:16 without cutoff) ---
+  {
+    const p16to9 = computeFramePlacement({
+      rawWidth: 1920,
+      rawHeight: 1080,
+      targetWidth: 1080,
+      targetHeight: 1920,
+      orientation: 'portrait',
+    });
+    results.push({
+      name: '0017: 16:9 into 9:16 defaults to blur-fit with 0px cropped and centered height',
+      ok:
+        p16to9.mode === 'blur-fit' &&
+        p16to9.sx === 0 &&
+        p16to9.sy === 0 &&
+        p16to9.sWidth === 1920 &&
+        p16to9.sHeight === 1080 &&
+        p16to9.dWidth === 1080 &&
+        p16to9.dHeight === 608 &&
+        p16to9.dx === 0 &&
+        p16to9.dy === 656 &&
+        p16to9.needsBackdrop === true,
+      got: p16to9,
+    });
+
+    const nativePortrait = computeFramePlacement({
+      rawWidth: 1080,
+      rawHeight: 1920,
+      targetWidth: 1080,
+      targetHeight: 1920,
+      orientation: 'portrait',
+      fitMode: 'blur-fit',
+    });
+    results.push({
+      name: '0017: native 9:16 source fills 9:16 frame edge-to-edge without backdrop',
+      ok:
+        nativePortrait.dWidth === 1080 &&
+        nativePortrait.dHeight === 1920 &&
+        nativePortrait.dx === 0 &&
+        nativePortrait.dy === 0 &&
+        nativePortrait.needsBackdrop === false,
+      got: nativePortrait,
+    });
+
+    const rotatedPortrait = computeFramePlacement({
+      rawWidth: 1920,
+      rawHeight: 1080,
+      targetWidth: 1080,
+      targetHeight: 1920,
+      orientation: 'portrait',
+      rotation: 90,
+      fitMode: 'blur-fit',
+    });
+    results.push({
+      name: '0017: 16:9 rotated 90° fills 9:16 frame cleanly without bars',
+      ok:
+        rotatedPortrait.dWidth === 1080 &&
+        rotatedPortrait.dHeight === 1920 &&
+        rotatedPortrait.needsBackdrop === false,
+      got: rotatedPortrait,
+    });
+
+    const portraitCoverLeft = computeFramePlacement({
+      rawWidth: 1920,
+      rawHeight: 1080,
+      targetWidth: 1080,
+      targetHeight: 1920,
+      orientation: 'portrait',
+      fitMode: 'cover',
+      cropOffsetXRatio: 0,
+    });
+    results.push({
+      name: '0017: explicit cover mode in 9:16 honors cropOffsetXRatio for horizontal pan',
+      ok:
+        portraitCoverLeft.mode === 'cover' &&
+        portraitCoverLeft.sx === 0 &&
+        portraitCoverLeft.sWidth === 608 &&
+        portraitCoverLeft.dWidth === 1080 &&
+        portraitCoverLeft.dHeight === 1920,
+      got: portraitCoverLeft,
+    });
+
+    const landscapeUnchanged = computeFramePlacement({
+      rawWidth: 1920,
+      rawHeight: 1080,
+      targetWidth: 1920,
+      targetHeight: 1080,
+      orientation: 'landscape',
+    });
+    results.push({
+      name: '0017: 16:9 landscape output remains full-bleed cover',
+      ok:
+        landscapeUnchanged.mode === 'cover' &&
+        landscapeUnchanged.dWidth === 1920 &&
+        landscapeUnchanged.dHeight === 1080 &&
+        landscapeUnchanged.needsBackdrop === false,
+      got: landscapeUnchanged,
     });
   }
 

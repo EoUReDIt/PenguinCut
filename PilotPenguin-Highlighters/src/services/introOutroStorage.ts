@@ -1,7 +1,7 @@
 // src/services/introOutroStorage.ts
 // 인트로 & 아웃트로 모션 디폴트 설정의 로컬 스토리지 영속화(Persistence) 관리자
 
-import type { IntroTemplateId, OutroTemplateId } from '../types/video.ts';
+import type { IntroTemplateId, OutroTemplateId, PortraitFitMode } from '../types/video.ts';
 import {
   DEFAULT_INTRO_DURATION,
   DEFAULT_OUTRO_DURATION,
@@ -18,6 +18,7 @@ const STORAGE_KEYS = {
   OUTRO_NAME: 'penguincut_outro_name_default',
   SHOW_CREDIT: 'penguincut_show_credit_default',
   SHOW_CHAPTER_BRIDGE: 'reportist_show_chapter_bridge_default',
+  PORTRAIT_FIT_MODE: 'penguincut_portrait_fit_mode_default',
 } as const;
 
 export interface StoredIntroOutroDefaults {
@@ -227,6 +228,25 @@ export function getStoredShowChapterBridge(): boolean {
 export function setStoredShowChapterBridge(show: boolean): void {
   try {
     localStorage.setItem(STORAGE_KEYS.SHOW_CHAPTER_BRIDGE, String(show));
+  } catch {}
+}
+
+/**
+ * 세로(9:16) 영상 맞춤 방식 기본값 불러오기 (기본: 'blur-fit' — 잘림 없이 전체 영상 표시 + 흐림 배경)
+ */
+export function getStoredPortraitFitMode(): PortraitFitMode {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.PORTRAIT_FIT_MODE);
+    if (saved === 'blur-fit' || saved === 'contain' || saved === 'cover') {
+      return saved;
+    }
+  } catch {}
+  return 'blur-fit';
+}
+
+export function setStoredPortraitFitMode(mode: PortraitFitMode): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PORTRAIT_FIT_MODE, mode);
   } catch {}
 }
 

@@ -1158,6 +1158,18 @@ export const uiEn: Record<string, string> = {
   // Same-origin /ollama reverse proxy (Proposal 0015 / ISS-003)
   "/ollama 프록시 사용": "Use /ollama proxy",
   "3. HTTPS(Coolify 등)에서는 브라우저가 http:// LAN 주소를 차단합니다. 컨테이너에 OLLAMA_UPSTREAM을 설정하고 \"/ollama 프록시 사용\"을 눌러 보세요.": "3. On HTTPS (such as Coolify), browsers block direct http:// LAN addresses. Set OLLAMA_UPSTREAM on the container and click \"Use /ollama proxy\".",
+  // 9:16 portrait framing & alignment controls (ISS-007)
+  "9:16 영상 맞춤": "9:16 video framing",
+  "9:16 맞춤": "9:16 Fit",
+  "흐림 맞춤": "Blur Fit",
+  "전체 맞춤": "Fit",
+  "꽉 채우기": "Fill",
+  "9:16 화면에 원본 영상 전체를 잘림 없이 중앙 배치하고 배경을 흐리게 채워요.": "Fits the entire video in 9:16 with no cutoff over a soft blurred backdrop.",
+  "9:16 화면에 원본 영상 전체를 잘림 없이 검정 여백과 함께 맞춰요.": "Fits the entire video in 9:16 with no cutoff and clean black bars.",
+  "9:16 화면을 여백 없이 꽉 채우도록 확대해요 (좌우가 잘릴 수 있어요).": "Zooms to fill the 9:16 frame edge-to-edge (may crop left/right sides).",
+  "9:16 화면 정렬": "9:16 Alignment",
+  "기본": "Default",
+  "좌우 크롭 위치": "Horizontal crop position",
 };
 
 

@@ -1,6 +1,7 @@
-import { CalendarDays, Captions, Eye, EyeOff, Loader2, MapPin, Sparkles, Type } from 'lucide-react';
+import { CalendarDays, Captions, Eye, EyeOff, Loader2, MapPin, Maximize2, Minimize2, Sparkles, Type } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { VideoOverlayOptions } from '../../types/video.ts';
+import type { PortraitFitMode, VideoOrientation, VideoOverlayOptions } from '../../types/video.ts';
+import { setStoredPortraitFitMode } from '../../services/introOutroStorage.ts';
 import { useI18n } from '../../i18n/index.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 
@@ -20,6 +21,7 @@ interface DisplayToggleItem {
 
 interface PreviewDisplayTogglesProps {
   overlayOptions: VideoOverlayOptions;
+  orientation?: VideoOrientation;
   onUpdateOverlay: (patch: Partial<VideoOverlayOptions>) => void;
   hasSegments?: boolean;
   isBusy?: boolean;
@@ -29,8 +31,35 @@ interface PreviewDisplayTogglesProps {
   onRegenerateCaptions?: () => void;
 }
 
+const PORTRAIT_FIT_OPTIONS: Array<{
+  mode: PortraitFitMode;
+  labelKey: string;
+  tipKey: string;
+  Icon: LucideIcon;
+}> = [
+  {
+    mode: 'blur-fit',
+    labelKey: '흐림 맞춤',
+    tipKey: '9:16 화면에 원본 영상 전체를 잘림 없이 중앙 배치하고 배경을 흐리게 채워요.',
+    Icon: Minimize2,
+  },
+  {
+    mode: 'contain',
+    labelKey: '전체 맞춤',
+    tipKey: '9:16 화면에 원본 영상 전체를 잘림 없이 검정 여백과 함께 맞춰요.',
+    Icon: Minimize2,
+  },
+  {
+    mode: 'cover',
+    labelKey: '꽉 채우기',
+    tipKey: '9:16 화면을 여백 없이 꽉 채우도록 확대해요 (좌우가 잘릴 수 있어요).',
+    Icon: Maximize2,
+  },
+];
+
 export const PreviewDisplayToggles = ({
   overlayOptions,
+  orientation = 'landscape',
   onUpdateOverlay,
   hasSegments = false,
   isBusy = false,
@@ -40,6 +69,7 @@ export const PreviewDisplayToggles = ({
   onRegenerateCaptions,
 }: PreviewDisplayTogglesProps) => {
   const { ui } = useI18n();
+  const activePortraitFitMode: PortraitFitMode = overlayOptions.portraitFitMode ?? 'blur-fit';
 
   const items: DisplayToggleItem[] = [
     {
@@ -96,6 +126,33 @@ export const PreviewDisplayToggles = ({
           );
         })}
       </div>
+      {orientation === 'portrait' && (
+        <div className="sv2-display-ai-group" role="group" aria-label={ui('9:16 영상 맞춤')}>
+          <span className="sv2-display-bar-label">{ui('9:16 맞춤')}</span>
+          {PORTRAIT_FIT_OPTIONS.map(({ mode, labelKey, tipKey, Icon }) => {
+            const active = activePortraitFitMode === mode;
+            const label = ui(labelKey);
+            return (
+              <Tooltip key={mode} content={ui(tipKey)}>
+                <button
+                  type="button"
+                  className="sv2-display-chip"
+                  data-on={active}
+                  aria-pressed={active}
+                  aria-label={label}
+                  onClick={() => {
+                    setStoredPortraitFitMode(mode);
+                    onUpdateOverlay({ portraitFitMode: mode });
+                  }}
+                >
+                  <Icon size={12} strokeWidth={2} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              </Tooltip>
+            );
+          })}
+        </div>
+      )}
       {(onRegenerateTitle || onRegenerateCaptions) && (
         <div className="sv2-display-ai-group" role="group" aria-label={ui('AI 제목·자막 생성')}>
           {onRegenerateTitle && (

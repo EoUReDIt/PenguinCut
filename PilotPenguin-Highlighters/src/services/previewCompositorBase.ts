@@ -2,7 +2,7 @@
 // Shares the exact pixel-level rendering math with videoStitcher.ts & videoStitcherWebCodecs.ts
 // 가로(16:9) 좌표는 기존과 픽셀 단위로 동일하고, 세로(9:16)는 플랫폼 세이프 영역 안에 배치한다.
 
-import type { HighlightSegment, VideoItem, VideoOverlayOptions } from '../types/video.ts';
+import type { HighlightSegment, PortraitFitMode, VideoItem, VideoOrientation, VideoOverlayOptions } from '../types/video.ts';
 import {
   LANDSCAPE_PREVIEW_FRAME,
   fitCanvasFontSize,
@@ -245,10 +245,223 @@ function getPreviewSourceSize(source: PreviewFrameSource): { width: number; heig
   return { width: bitmap.width || 0, height: bitmap.height || 0 };
 }
 
+export interface FramePlacementInput {
+  rawWidth: number;
+  rawHeight: number;
+  targetWidth: number;
+  targetHeight: number;
+  orientation: VideoOrientation;
+  rotation?: number;
+  fitMode?: PortraitFitMode;
+  cropOffsetXRatio?: number;
+  cropOffsetYRatio?: number;
+}
+
+export interface FramePlacementResult {
+  mode: PortraitFitMode;
+  rotation: number;
+  scale: number;
+  /** Source crop rectangle (used when rotation === 0) */
+  sx: number;
+  sy: number;
+  sWidth: number;
+  sHeight: number;
+  /** Destination rectangle on target canvas */
+  dx: number;
+  dy: number;
+  dWidth: number;
+  dHeight: number;
+  /** Rotated-mode center & draw size */
+  centerX: number;
+  centerY: number;
+  rotatedDrawW: number;
+  rotatedDrawH: number;
+  /** True when contain/blur-fit leaves empty vertical or horizontal bands around the video */
+  needsBackdrop: boolean;
+}
+
 /**
- * 프레임(가로 16:9 / 세로 9:16)에 원본 영상을 소스 영역 스마트 크롭으로 100% 꽉 채워 그림 (개별 90도 회전 지원)
- * - 세로 출력에서 가로 원본은 `cropOffsetXRatio`(기본 0.5)로 좌우 위치를 조정한다.
- * - 가로 출력의 기존 크롭/중앙 정렬 수학은 그대로 유지한다.
+ * Pure placement math shared by live preview, WebCodecs export, MediaRecorder export, and tests.
+ * - Landscape (16:9) keeps existing full-bleed cover crop behavior.
+ * - Portrait (9:16) defaults to `'blur-fit'` (full uncropped video centered with blurred ambient backdrop)
+ *   so 16:9 sources are never accidentally sliced off on the left/right edges.
+ */
+export function computeFramePlacement(input: FramePlacementInput): FramePlacementResult {
+  const rawVW = Math.max(1, input.rawWidth);
+  const rawVH = Math.max(1, input.rawHeight);
+  const targetWidth = Math.max(1, input.targetWidth);
+  const targetHeight = Math.max(1, input.targetHeight);
+  const rotation = (((input.rotation ?? 0) % 360) + 360) % 360;
+  const isSideways = rotation === 90 || rotation === 270;
+  const vW = isSideways ? rawVH : rawVW;
+  const vH = isSideways ? rawVW : rawVH;
+
+  const mode: PortraitFitMode =
+    input.orientation === 'portrait' ? (input.fitMode ?? 'blur-fit') : 'cover';
+
+  if (mode === 'blur-fit' || mode === 'contain') {
+    const scale = Math.min(targetWidth / vW, targetHeight / vH);
+    const dWidth = Math.min(targetWidth, Math.max(1, Math.round(vW * scale)));
+    const dHeight = Math.min(targetHeight, Math.max(1, Math.round(vH * scale)));
+    const dx = Math.round((targetWidth - dWidth) / 2);
+    const dy = Math.round((targetHeight - dHeight) / 2);
+    const needsBackdrop = dWidth < targetWidth - 1 || dHeight < targetHeight - 1;
+
+    return {
+      mode,
+      rotation,
+      scale,
+      sx: 0,
+      sy: 0,
+      sWidth: rawVW,
+      sHeight: rawVH,
+      dx,
+      dy,
+      dWidth,
+      dHeight,
+      centerX: dx + dWidth / 2,
+      centerY: dy + dHeight / 2,
+      rotatedDrawW: rawVW * scale,
+      rotatedDrawH: rawVH * scale,
+      needsBackdrop,
+    };
+  }
+
+  // 'cover' mode: fill 100% of target frame using smart crop
+  const targetAspect = targetWidth / targetHeight;
+  const srcAspect = vW / vH;
+  const scale = Math.max(targetWidth / vW, targetHeight / vH);
+  const renderW = vW * scale;
+  const renderH = vH * scale;
+
+  const cropXRatio = input.orientation === 'portrait' ? clampRatio(input.cropOffsetXRatio, 0.5) : 0.5;
+  const cropYRatio = clampRatio(input.cropOffsetYRatio, 0.25);
+
+  const excessWidth = Math.max(0, renderW - targetWidth);
+  const offsetX = -excessWidth * cropXRatio;
+  let offsetY: number;
+  if (vH > vW) {
+    const excessHeight = renderH - targetHeight;
+    offsetY = -excessHeight * cropYRatio;
+  } else {
+    offsetY = (targetHeight - renderH) / 2;
+  }
+
+  let sx = 0;
+  let sy = 0;
+  let sWidth = rawVW;
+  let sHeight = rawVH;
+
+  if (srcAspect > targetAspect) {
+    sHeight = rawVH;
+    sWidth = Math.round(rawVH * targetAspect);
+    sx = Math.round((rawVW - sWidth) * cropXRatio);
+    sy = 0;
+  } else if (srcAspect < targetAspect) {
+    sWidth = rawVW;
+    sHeight = Math.round(rawVW / targetAspect);
+    sx = 0;
+    if (rawVH > rawVW) {
+      const excessHeight = rawVH - sHeight;
+      sy = Math.round(excessHeight * cropYRatio);
+    } else {
+      sy = Math.round((rawVH - sHeight) / 2);
+    }
+  }
+
+  sx = Math.max(0, Math.min(sx, Math.max(0, rawVW - sWidth)));
+  sy = Math.max(0, Math.min(sy, Math.max(0, rawVH - sHeight)));
+
+  return {
+    mode: 'cover',
+    rotation,
+    scale,
+    sx,
+    sy,
+    sWidth,
+    sHeight,
+    dx: 0,
+    dy: 0,
+    dWidth: targetWidth,
+    dHeight: targetHeight,
+    centerX: offsetX + renderW / 2,
+    centerY: offsetY + renderH / 2,
+    rotatedDrawW: rawVW * scale,
+    rotatedDrawH: rawVH * scale,
+    needsBackdrop: false,
+  };
+}
+
+let sharedBlurCanvas: HTMLCanvasElement | null | undefined;
+let sharedBlurCtx: CanvasRenderingContext2D | null = null;
+
+function getBlurScratchCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  if (sharedBlurCanvas === undefined) {
+    if (typeof document === 'undefined') {
+      sharedBlurCanvas = null;
+      sharedBlurCtx = null;
+    } else {
+      const c = document.createElement('canvas');
+      c.width = 36;
+      c.height = 64;
+      const cCtx = c.getContext('2d', { alpha: false }) || c.getContext('2d');
+      sharedBlurCanvas = cCtx ? c : null;
+      sharedBlurCtx = cCtx;
+    }
+  }
+  if (!sharedBlurCanvas || !sharedBlurCtx) return null;
+  return { canvas: sharedBlurCanvas, ctx: sharedBlurCtx };
+}
+
+function drawPlacement(
+  ctx: CanvasRenderingContext2D,
+  video: PreviewFrameSource,
+  placement: FramePlacementResult,
+  targetWidth: number,
+  targetHeight: number
+): void {
+  if (placement.rotation === 0) {
+    ctx.drawImage(
+      video,
+      placement.sx,
+      placement.sy,
+      placement.sWidth,
+      placement.sHeight,
+      placement.dx,
+      placement.dy,
+      placement.dWidth,
+      placement.dHeight
+    );
+  } else {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(placement.dx, placement.dy, placement.dWidth, placement.dHeight);
+    ctx.clip();
+    ctx.translate(placement.centerX, placement.centerY);
+    ctx.rotate((placement.rotation * Math.PI) / 180);
+    ctx.drawImage(
+      video,
+      -placement.rotatedDrawW / 2,
+      -placement.rotatedDrawH / 2,
+      placement.rotatedDrawW,
+      placement.rotatedDrawH
+    );
+    ctx.restore();
+  }
+  void targetWidth;
+  void targetHeight;
+}
+
+export interface DrawCompositorFrameOptions {
+  /** Project-level 9:16 portrait fit mode (segment.fitMode overrides this when set). */
+  fitMode?: PortraitFitMode;
+}
+
+/**
+ * 프레임(가로 16:9 / 세로 9:16)에 원본 영상을 배치해 그린다 (개별 90도 회전 지원).
+ * - 가로(16:9) 출력: 기존 스마트 크롭(cover) 수학을 100% 유지한다.
+ * - 세로(9:16) 출력: 기본값은 `'blur-fit'`(원본 전체가 잘리지 않게 중앙 배치 + 부드러운 흐림 배경)이며,
+ *   `'contain'`(검정 여백)과 `'cover'`(꽉 채워 크롭, `cropOffsetXRatio`로 좌우 위치 조정)도 지원한다.
  * - <video>가 디코더를 잃었을 때 즉시 썸네일 / WebCodecs 프레임으로 같은 레이아웃을 그릴 수 있게
  *   공용 소스 타입(HTMLVideoElement | HTMLImageElement | ImageBitmap)을 받는다.
  */
@@ -257,7 +470,8 @@ export function drawCompositorCoverFrame(
   video: PreviewFrameSource,
   vItem?: VideoItem,
   segment?: HighlightSegment,
-  frame: FrameSpec = LANDSCAPE_PREVIEW_FRAME
+  frame: FrameSpec = LANDSCAPE_PREVIEW_FRAME,
+  options?: DrawCompositorFrameOptions
 ): void {
   const targetWidth = frame.width;
   const targetHeight = frame.height;
@@ -266,88 +480,77 @@ export function drawCompositorCoverFrame(
   const rawVH = sourceSize.height || vItem?.height || targetHeight;
   // 세그먼트에 회전 값이 없으면(AI 분석 전/레거시 프로젝트) 원본 영상의 회전을 사용한다.
   const rotation = ((segment?.rotation ?? vItem?.rotation ?? 0) % 360 + 360) % 360;
+  const effectiveFitMode: PortraitFitMode =
+    frame.orientation === 'portrait'
+      ? (segment?.fitMode ?? options?.fitMode ?? 'blur-fit')
+      : 'cover';
 
-  const isSideways = rotation === 90 || rotation === 270;
-  const vW = isSideways ? rawVH : rawVW;
-  const vH = isSideways ? rawVW : rawVH;
-
-  const targetAspect = targetWidth / targetHeight;
-  const srcAspect = vW / vH;
-
-  const scale = Math.max(targetWidth / vW, targetHeight / vH);
-  const renderW = vW * scale;
-  const renderH = vH * scale;
-
-  // 가로 원본을 세로 프레임에 넣을 때만 좌우 오프셋을 사용자 값으로 조정 (가로 출력은 항상 중앙 = 0.5)
-  const cropXRatio = frame.orientation === 'portrait' ? clampRatio(segment?.cropOffsetXRatio, 0.5) : 0.5;
-  const cropYRatio = clampRatio(segment?.cropOffsetYRatio, 0.25);
-
-  const excessWidth = Math.max(0, renderW - targetWidth);
-  const offsetX = -excessWidth * cropXRatio;
-  let offsetY: number;
-
-  if (vH > vW) {
-    const excessHeight = renderH - targetHeight;
-    offsetY = -excessHeight * cropYRatio;
-  } else {
-    offsetY = (targetHeight - renderH) / 2;
-  }
+  const placement = computeFramePlacement({
+    rawWidth: rawVW,
+    rawHeight: rawVH,
+    targetWidth,
+    targetHeight,
+    orientation: frame.orientation,
+    rotation,
+    fitMode: effectiveFitMode,
+    cropOffsetXRatio: segment?.cropOffsetXRatio,
+    cropOffsetYRatio: segment?.cropOffsetYRatio,
+  });
 
   try {
-    if (rotation === 0) {
-      let sx = 0;
-      let sy = 0;
-      let sWidth = rawVW;
-      let sHeight = rawVH;
+    if (placement.needsBackdrop) {
+      if (placement.mode === 'blur-fit') {
+        // 초고속 크로스브라우저 흐림 배경: 36x64 오프스크린 캔버스에 cover로 축소 후 확대해
+        // Safari/iOS WebKit·Chromium·Firefox 모두에서 프레임 드랍 없이 부드러운 블러 배경을 만든다.
+        const blurScratch = getBlurScratchCanvas();
+        if (blurScratch) {
+          const bgPlacement = computeFramePlacement({
+            rawWidth: rawVW,
+            rawHeight: rawVH,
+            targetWidth: blurScratch.canvas.width,
+            targetHeight: blurScratch.canvas.height,
+            orientation: frame.orientation,
+            rotation,
+            fitMode: 'cover',
+            cropOffsetXRatio: 0.5,
+            cropOffsetYRatio: 0.5,
+          });
+          blurScratch.ctx.imageSmoothingEnabled = true;
+          blurScratch.ctx.imageSmoothingQuality = 'high';
+          blurScratch.ctx.fillStyle = '#090b10';
+          blurScratch.ctx.fillRect(0, 0, blurScratch.canvas.width, blurScratch.canvas.height);
+          drawPlacement(
+            blurScratch.ctx,
+            video,
+            bgPlacement,
+            blurScratch.canvas.width,
+            blurScratch.canvas.height
+          );
 
-      if (srcAspect > targetAspect) {
-        // 1) 타깃보다 좌우로 넓은 영상 — 좌우 크롭 (세로 출력에서는 X 오프셋 반영)
-        sHeight = rawVH;
-        sWidth = Math.round(rawVH * targetAspect);
-        sx = Math.round((rawVW - sWidth) * cropXRatio);
-        sy = 0;
-      } else if (srcAspect < targetAspect) {
-        // 2) 타깃보다 세로로 긴 영상 — 상하 크롭
-        sWidth = rawVW;
-        sHeight = Math.round(rawVW / targetAspect);
-        sx = 0;
-
-        if (rawVH > rawVW) {
-          const excessHeight = rawVH - sHeight;
-          sy = Math.round(excessHeight * cropYRatio);
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(blurScratch.canvas, 0, 0, targetWidth, targetHeight);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+          ctx.fillRect(0, 0, targetWidth, targetHeight);
+          ctx.restore();
         } else {
-          sy = Math.round((rawVH - sHeight) / 2);
+          ctx.fillStyle = '#090b10';
+          ctx.fillRect(0, 0, targetWidth, targetHeight);
         }
+
+        // 전경 영상 경계가 흐림 배경과 깔끔하게 분리되도록 미세한 음영 프레임을 추가
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        ctx.fillRect(placement.dx, Math.max(0, placement.dy - 2), placement.dWidth, placement.dHeight + 4);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, targetWidth, targetHeight);
       }
-
-      // 소스 좌표 범위 안전 클램핑
-      sx = Math.max(0, Math.min(sx, Math.max(0, rawVW - sWidth)));
-      sy = Math.max(0, Math.min(sy, Math.max(0, rawVH - sHeight)));
-
-      // 대상 캔버스 전체를 정확하게 채움
-      ctx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, targetWidth, targetHeight);
-    } else {
-      // 90°, 180°, 270° 회전 변환 렌더링
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, targetWidth, targetHeight);
-      ctx.clip();
-
-      const centerX = offsetX + renderW / 2;
-      const centerY = offsetY + renderH / 2;
-
-      ctx.translate(centerX, centerY);
-      ctx.rotate((rotation * Math.PI) / 180);
-
-      ctx.drawImage(
-        video,
-        (-rawVW * scale) / 2,
-        (-rawVH * scale) / 2,
-        rawVW * scale,
-        rawVH * scale
-      );
-      ctx.restore();
     }
+
+    drawPlacement(ctx, video, placement, targetWidth, targetHeight);
   } catch {
     // Ignore transient video decode states during rapid seeks
   }

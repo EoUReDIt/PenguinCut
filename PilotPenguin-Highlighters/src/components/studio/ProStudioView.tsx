@@ -3158,7 +3158,9 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
             } catch {}
           }
           if (customIntroV.readyState >= 1) {
-            drawCompositorCoverFrame(ctx, customIntroV, undefined, undefined, frame);
+            drawCompositorCoverFrame(ctx, customIntroV, undefined, undefined, frame, {
+              fitMode: effectiveOverlayOptions.portraitFitMode,
+            });
           } else {
             ctx.fillStyle = '#0a0a0a';
             ctx.fillRect(0, 0, frame.width, frame.height);
@@ -3197,7 +3199,9 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
             } catch {}
           }
           if (customOutroV.readyState >= 1) {
-            drawCompositorCoverFrame(ctx, customOutroV, undefined, undefined, frame);
+            drawCompositorCoverFrame(ctx, customOutroV, undefined, undefined, frame, {
+              fitMode: effectiveOverlayOptions.portraitFitMode,
+            });
           } else {
             ctx.fillStyle = '#0a0a0a';
             ctx.fillRect(0, 0, frame.width, frame.height);
@@ -3244,7 +3248,10 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
         ensureBridgeRenderer();
         const drawFallbackFrame =
           v && v.readyState >= 2
-            ? () => drawCompositorCoverFrame(ctx, v, vItem, seg, frame)
+            ? () =>
+                drawCompositorCoverFrame(ctx, v, vItem, seg, frame, {
+                  fitMode: effectiveOverlayOptions.portraitFitMode,
+                })
             : undefined;
         drawFallbackFrame?.();
         return;
@@ -3259,7 +3266,10 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
       }
       const drawNextFrame =
         v && v.readyState >= 2
-          ? () => drawCompositorCoverFrame(ctx, v, vItem, seg, frame)
+          ? () =>
+              drawCompositorCoverFrame(ctx, v, vItem, seg, frame, {
+                fitMode: effectiveOverlayOptions.portraitFitMode,
+              })
           : undefined;
 
       bridgePreviewCacheRef.current.ctrl.seekAndRender(
@@ -3278,13 +3288,9 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
       const seg = res.seg;
       const vItem = videoMap.get(seg.sourceVideoId) || videos[0];
       if (v && v.readyState >= 2) {
-        drawCompositorCoverFrame(
-          ctx,
-          v,
-          vItem,
-          seg,
-          frame
-        );
+        drawCompositorCoverFrame(ctx, v, vItem, seg, frame, {
+          fitMode: effectiveOverlayOptions.portraitFitMode,
+        });
       }
 
       // 컷 다듬기: 자막·제목·채널 없는 순수 컷 프레임만 보여준다.
@@ -3348,7 +3354,8 @@ export const ProStudioView: React.FC<ProStudioViewProps> = ({
           customVideo,
           undefined,
           undefined,
-          frame
+          frame,
+          { fitMode: effectiveOverlayOptions.portraitFitMode }
         );
         return;
       }

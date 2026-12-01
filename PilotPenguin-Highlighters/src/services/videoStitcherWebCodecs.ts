@@ -21,6 +21,11 @@ import {
   type OfflineFrameSource,
 } from './offlineFrameDecoder.ts';
 import {
+  isCodecReclaimedError,
+  MAX_VIDEO_ENCODER_RECOVERIES,
+  normalizeVideoChunkMeta,
+} from './webCodecsResilience.ts';
+import {
   CHAPTER_BRIDGE_DURATION,
   computeBridgeDurationMap,
   createHyperframesBridgeController,
@@ -260,7 +265,7 @@ function waitForPlaybackAdvance(video: HTMLVideoElement, fromTime: number, timeo
 }
 
 function waitForEncoderQueueBelow(encoder: VideoEncoder, maxQueueSize: number): Promise<void> {
-  if (encoder.encodeQueueSize <= maxQueueSize) return Promise.resolve();
+  if (encoder.state !== 'configured' || encoder.encodeQueueSize <= maxQueueSize) return Promise.resolve();
   return new Promise((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -272,7 +277,7 @@ function waitForEncoderQueueBelow(encoder: VideoEncoder, maxQueueSize: number): 
       resolve();
     };
     const onDequeue = () => {
-      if (encoder.encodeQueueSize <= maxQueueSize) {
+      if (encoder.state !== 'configured' || encoder.encodeQueueSize <= maxQueueSize) {
         finish();
       }
     };
@@ -469,9 +474,11 @@ export async function stitchVideosWebCodecs({
     return hasAnyOverlay ? sharedOverlayCanvas : null;
   };
 
-  // 프레임(가로 16:9 / 세로 9:16) 맞춤 스마트 크롭 드로잉
+  // 프레임(가로 16:9 / 세로 9:16) 맞춤 드로잉 (9:16 기본 blur-fit으로 잘림 방지)
   const drawCoverFrame = (video: HTMLVideoElement, vItem?: VideoItem, segment?: HighlightSegment) => {
-    drawCompositorCoverFrame(ctx, video, vItem, segment, frame);
+    drawCompositorCoverFrame(ctx, video, vItem, segment, frame, {
+      fitMode: overlayOptions?.portraitFitMode,
+    });
   };
 
   // 5. 총 예상 시간 및 브릿지 계산
@@ -481,13 +488,33 @@ export async function stitchVideosWebCodecs({
   const actualBridgeDurationMap: Record<string, number> = {};
   const bridgeController = createHyperframesBridgeController(CHAPTER_BRIDGE_DURATION);
 
-  // 6. Audio 준비 (Web Audio API OfflineAudioContext / AudioEncoder — 원본 비디오 오디오 + BGM 믹싱)
+  // 6. Audio 지원 여부 사전 확인 (AudioEncoder 인스턴스는 STEP D 오디오 렌더 직후 생성해 유휴 회수 방지)
   const hasAudioSource = true;
 
   let audioEncoder: AudioEncoder | null = null;
-  let audioDataAvailable = false;
+  let resolvedAudioConfig: AudioEncoderConfig | null = null;
   const audioSampleRate = 48000;
   const audioChannels = 2;
+
+  if (hasAudioSource && typeof AudioEncoder === 'function') {
+    for (const bitrate of [256_000, 192_000]) {
+      const candidate: AudioEncoderConfig = {
+        codec: 'mp4a.40.2', // AAC-LC
+        sampleRate: audioSampleRate,
+        numberOfChannels: audioChannels,
+        bitrate,
+      };
+      try {
+        const support = await AudioEncoder.isConfigSupported(candidate);
+        if (support.supported) {
+          resolvedAudioConfig = candidate;
+          break;
+        }
+      } catch {
+        // 이 비트레이트가 지원되지 않으면 다음 후보를 계속 시도한다.
+      }
+    }
+  }
 
   // 7. Muxer 인스턴스 생성 (지원 시 OPFS 디스크 스트리밍, 미지원 시 메모리 버퍼)
   const exportTarget = await createExportMuxerTarget();
@@ -501,47 +528,25 @@ export async function stitchVideosWebCodecs({
       width: targetWidth,
       height: targetHeight,
     },
-    audio: hasAudioSource && typeof AudioEncoder === 'function' ? {
-      codec: 'aac',
-      numberOfChannels: audioChannels,
-      sampleRate: audioSampleRate,
-    } : undefined,
+    audio: resolvedAudioConfig
+      ? {
+          codec: 'aac',
+          numberOfChannels: audioChannels,
+          sampleRate: audioSampleRate,
+        }
+      : undefined,
     fastStart: exportTarget.fastStart,
     firstTimestampBehavior: 'offset',
   });
 
-  // 8. VideoEncoder 초기화
-  let videoEncoderError: Error | null = null;
-  const videoEncoder = new VideoEncoder({
-    output: (chunk, meta) => {
-      // mp4-muxer v5.2.2+: decoderConfig.colorSpace가 null이면 colr() 박스 생성 시 크래시 발생.
-      // null → undefined로 정규화해 muxer 내부 `colorSpace ? colr(track) : null` 조건이 올바르게 동작하도록 한다.
-      if (meta?.decoderConfig && meta.decoderConfig.colorSpace === null) {
-        (meta.decoderConfig as { colorSpace: undefined }).colorSpace = undefined;
-      }
-      muxer.addVideoChunk(chunk, meta);
-    },
-    error: (e) => {
-      console.error('[WebCodecs] VideoEncoder error:', e);
-      videoEncoderError = new Error(e.message || 'VideoEncoder 인코딩 오류');
-    },
-  });
-  cleanupOnCancel.push(() => {
-    try {
-      videoEncoder.close();
-    } catch {
-      // 이미 닫힌 인코더는 무시
-    }
-  });
-
-  // 고품질 H.264 하드웨어 가속 설정
-  // 30fps CFR 기준 1080p는 Level 4.0 (avc1.640028), 720p는 Level 3.1 (avc1.4d401f)이면 충분하다.
-  // 상위 레벨 후보는 하드웨어 인코더가 더 높은 프로파일만 지원하는 기기 대비용으로 남긴다.
+  // 8. VideoEncoder 코덱 설정 및 자동 복구 라이프사이클 (Proposal 0016 / ISS-006)
+  // - STEP C 직후 즉시 flush/close하여 STEP D(오디오 믹싱) 동안 유휴 회수(Codec reclaimed due to inactivity) 원천 차단
+  // - 세그먼트 전환/탭 백그라운드 등으로 인코딩 중 회수되더라도 동일 설정으로 새 인코더를 재생성하고 키프레임으로 이어서 인코딩
   const candidateCodecs = is1080p
     ? ['avc1.64002a', 'avc1.640028', 'avc1.4d4028', 'avc1.420028', 'avc1.42001f']
     : ['avc1.640028', 'avc1.4d401f', 'avc1.42001f'];
 
-  let chosenCodec = is1080p ? 'avc1.640028' : 'avc1.640028';
+  let chosenCodec = 'avc1.640028';
   for (const c of candidateCodecs) {
     const probeConfig: VideoEncoderConfig = {
       codec: c,
@@ -570,52 +575,115 @@ export async function stitchVideosWebCodecs({
     hardwareAcceleration: 'prefer-hardware',
     avc: { format: 'avc' },
   };
-  videoEncoder.configure(videoEncoderConfig);
 
-  // 9. 오디오 인코더 설정 (256kbps 우선, 미지원 시 192kbps)
-  if (hasAudioSource && typeof AudioEncoder === 'function') {
+  let videoEncoder: VideoEncoder | null = null;
+  let videoEncoderError: Error | null = null;
+  let videoEncodingFinished = false;
+  let encoderNeedsRecovery = false;
+  let encoderRecoveries = 0;
+
+  const closeVideoEncoderSafely = () => {
+    const enc = videoEncoder;
+    videoEncoder = null;
+    if (!enc) return;
     try {
-      let audioConfig: AudioEncoderConfig | null = null;
-      for (const bitrate of [256_000, 192_000]) {
-        const candidate: AudioEncoderConfig = {
-          codec: 'mp4a.40.2', // AAC-LC
-          sampleRate: audioSampleRate,
-          numberOfChannels: audioChannels,
-          bitrate,
-        };
-        try {
-          const support = await AudioEncoder.isConfigSupported(candidate);
-          if (support.supported) {
-            audioConfig = candidate;
-            break;
-          }
-        } catch {
-          // 이 비트레이트가 지원되지 않으면 다음 후보를 계속 시도한다.
-        }
+      if (enc.state !== 'closed') {
+        enc.close();
       }
-      if (audioConfig) {
-        audioEncoder = new AudioEncoder({
-          output: (chunk, meta) => {
-            muxer.addAudioChunk(chunk, meta);
-          },
-          error: (e) => {
-            console.warn('[WebCodecs] AudioEncoder warning:', e);
-          },
-        });
-        audioEncoder.configure(audioConfig);
-        audioDataAvailable = true;
-        cleanupOnCancel.push(() => {
-          try {
-            audioEncoder?.close();
-          } catch {
-            // 이미 닫힌 인코더는 무시
-          }
-        });
-      }
-    } catch (err) {
-      console.warn('[WebCodecs] AudioEncoder 초기화 건너뜀 (무음 처리):', err);
+    } catch {
+      // 이미 닫힌 인코더는 무시
     }
-  }
+  };
+
+  const closeAudioEncoderSafely = () => {
+    const enc = audioEncoder;
+    audioEncoder = null;
+    if (!enc) return;
+    try {
+      if (enc.state !== 'closed') {
+        enc.close();
+      }
+    } catch {
+      // 이미 닫힌 인코더는 무시
+    }
+  };
+
+  const createConfiguredVideoEncoder = (): VideoEncoder => {
+    const enc = new VideoEncoder({
+      output: (chunk, meta) => {
+        muxer.addVideoChunk(chunk, normalizeVideoChunkMeta(meta));
+      },
+      error: (e) => {
+        // 인코딩이 이미 끝났거나 오래된(교체된) 인코더의 지연 콜백은 무시한다.
+        if (videoEncodingFinished || videoEncoder !== enc) {
+          return;
+        }
+        if (isCodecReclaimedError(e) && encoderRecoveries < MAX_VIDEO_ENCODER_RECOVERIES) {
+          console.warn(
+            `[WebCodecs] VideoEncoder reclaimed due to inactivity; scheduling automatic recovery (${encoderRecoveries + 1}/${MAX_VIDEO_ENCODER_RECOVERIES}):`,
+            e
+          );
+          encoderNeedsRecovery = true;
+          return;
+        }
+        console.error('[WebCodecs] VideoEncoder error:', e);
+        videoEncoderError = new Error(e.message || 'VideoEncoder 인코딩 오류');
+      },
+    });
+    enc.configure(videoEncoderConfig);
+    return enc;
+  };
+
+  const ensureVideoEncoderReady = (forceRecreate = false): { encoder: VideoEncoder; recovered: boolean } => {
+    if (videoEncoderError) throw videoEncoderError;
+    if (!forceRecreate && !encoderNeedsRecovery && videoEncoder && videoEncoder.state === 'configured') {
+      return { encoder: videoEncoder, recovered: false };
+    }
+
+    const wasPreviouslyCreated = videoEncoder !== null || encoderNeedsRecovery || forceRecreate;
+    if (wasPreviouslyCreated) {
+      if (encoderRecoveries >= MAX_VIDEO_ENCODER_RECOVERIES) {
+        throw new Error('VideoEncoder reclaimed repeatedly due to inactivity.');
+      }
+      encoderRecoveries++;
+      onLog?.(
+        `♻️ GPU 인코더 유휴 회수 감지 — 자동 복구 후 계속 인코딩합니다 (${encoderRecoveries}/${MAX_VIDEO_ENCODER_RECOVERIES})`
+      );
+    }
+
+    closeVideoEncoderSafely();
+    encoderNeedsRecovery = false;
+    videoEncoder = createConfiguredVideoEncoder();
+    return { encoder: videoEncoder, recovered: wasPreviouslyCreated };
+  };
+
+  const flushAndCloseVideoEncoder = async (): Promise<void> => {
+    if (videoEncodingFinished) return;
+    const enc = videoEncoder;
+    if (!enc) {
+      videoEncodingFinished = true;
+      return;
+    }
+    try {
+      if (enc.state === 'configured') {
+        await enc.flush();
+      }
+    } catch (flushErr) {
+      // 모든 비디오 프레임이 이미 인코딩된 직후 유휴 회수가 발생한 경우는 이미 버퍼된 프레임으로 마감한다.
+      if (!isCodecReclaimedError(flushErr) || totalFramesEncoded === 0) {
+        throw flushErr;
+      }
+      console.warn('[WebCodecs] VideoEncoder flush encountered late reclamation after video frames completed:', flushErr);
+    } finally {
+      videoEncodingFinished = true;
+      closeVideoEncoderSafely();
+    }
+  };
+
+  cleanupOnCancel.push(() => {
+    closeVideoEncoderSafely();
+    closeAudioEncoderSafely();
+  });
 
   let totalFramesEncoded = 0;
   let currentTimestampMicros = 0;
@@ -627,19 +695,35 @@ export async function stitchVideosWebCodecs({
     if (signal?.aborted) throw new Error('작업 취소');
     if (videoEncoderError) throw videoEncoderError;
 
+    const { encoder, recovered } = ensureVideoEncoderReady();
     const frame = new VideoFrame(canvas, {
       timestamp: currentTimestampMicros,
       duration: frameDurationMicros,
     });
 
-    videoEncoder.encode(frame, { keyFrame: isKeyFrame || totalFramesEncoded % (targetFps * 2) === 0 });
-    frame.close(); // GPU 메모리 누수 방지
+    let activeEncoder = encoder;
+    try {
+      const shouldBeKey = recovered || isKeyFrame || totalFramesEncoded % (targetFps * 2) === 0;
+      try {
+        activeEncoder.encode(frame, { keyFrame: shouldBeKey });
+      } catch (encodeErr) {
+        if (isCodecReclaimedError(encodeErr) && encoderRecoveries < MAX_VIDEO_ENCODER_RECOVERIES) {
+          const retry = ensureVideoEncoderReady(true);
+          activeEncoder = retry.encoder;
+          activeEncoder.encode(frame, { keyFrame: true });
+        } else {
+          throw encodeErr;
+        }
+      }
+    } finally {
+      frame.close(); // GPU 메모리 누수 방지
+    }
 
     totalFramesEncoded++;
     currentTimestampMicros += frameDurationMicros;
 
-    if (videoEncoder.encodeQueueSize > queueBackpressureThreshold) {
-      await waitForEncoderQueueBelow(videoEncoder, Math.max(4, queueBackpressureThreshold >> 1));
+    if (activeEncoder.state === 'configured' && activeEncoder.encodeQueueSize > queueBackpressureThreshold) {
+      await waitForEncoderQueueBelow(activeEncoder, Math.max(4, queueBackpressureThreshold >> 1));
     }
   };
 
@@ -774,7 +858,7 @@ export async function stitchVideosWebCodecs({
             // 하드웨어 디코더가 실제로 targetElapsedSec 시점의 프레임을 디코딩해 내놓을 때까지 대기
             while (!signal?.aborted) {
               // 인코더 백프레셔가 걸려있다면 비디오를 잠시 일시정지해 디코더가 프레임을 혼자 흘려보내지(Drop) 않게 보호!
-              if (videoEncoder.encodeQueueSize > queueBackpressureThreshold) {
+              if (videoEncoder && videoEncoder.state === 'configured' && videoEncoder.encodeQueueSize > queueBackpressureThreshold) {
                 try {
                   workerVideo.pause();
                 } catch {}
@@ -902,7 +986,8 @@ export async function stitchVideosWebCodecs({
       pseudoVideo as unknown as HTMLVideoElement,
       videoItem,
       segment,
-      frame
+      frame,
+      { fitMode: overlayOptions?.portraitFitMode }
     );
   };
 
@@ -1029,6 +1114,7 @@ export async function stitchVideosWebCodecs({
   nextFrameBufferCanvas.height = targetHeight;
   const nextFrameBufferCtx = nextFrameBufferCanvas.getContext('2d');
 
+  let exportCompleted = false;
   try {
     let actualIntroDuration = 0;
     let actualOutroDuration = 0;
@@ -1252,7 +1338,10 @@ export async function stitchVideosWebCodecs({
       }
     }
 
-    // 비디오 인코딩이 끝났으므로 오디오 믹싱 진입 전에 workerVideo 하드웨어 디코더 버퍼를 즉시 반환
+    // 비디오 인코딩이 끝났으므로 오디오 믹싱 진입 전에 VideoEncoder를 즉시 플러시·종료하고
+    // workerVideo 하드웨어 디코더 버퍼를 반환한다. (STEP D 동안 VideoEncoder 유휴 회수 원천 차단)
+    if (signal?.aborted) throw new Error('작업 취소');
+    await flushAndCloseVideoEncoder();
     try {
       workerVideo.pause();
       workerVideo.removeAttribute('src');
@@ -1267,7 +1356,7 @@ export async function stitchVideosWebCodecs({
     // 재생 후반에 영상/음식 싱크 오차와 빈 오디오 꼬리가 생길 수 있다.
     const totalVideoDurationSec = totalFramesEncoded / targetFps;
 
-    if (audioEncoder && audioDataAvailable) {
+    if (resolvedAudioConfig) {
       try {
         reportProgress(97, translateServiceUi('오디오 트랙 고화질 믹싱 및 동기화 중...'), true);
         const totalSampleCount = Math.max(1024, Math.ceil(totalVideoDurationSec * audioSampleRate));
@@ -1496,11 +1585,25 @@ export async function stitchVideosWebCodecs({
         limitAudioBufferPeak(renderedBuffer);
         applyEndFade(renderedBuffer);
 
+        // 렌더링 완료 직후 AudioEncoder를 생성·설정해 유휴 회수 없이 즉시 인코딩 후 종료한다.
+        audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => {
+            muxer.addAudioChunk(chunk, meta);
+          },
+          error: (e) => {
+            console.warn('[WebCodecs] AudioEncoder warning:', e);
+          },
+        });
+        audioEncoder.configure(resolvedAudioConfig);
+
         // 1024 샘플 청크 단위로 AudioData 생성 후 AudioEncoder에 전달
         const chunkSize = 1024;
         const numChunks = Math.ceil(renderedBuffer.length / chunkSize);
 
         for (let i = 0; i < numChunks; i++) {
+          if (signal?.aborted) throw new Error('작업 취소');
+          if (!audioEncoder || audioEncoder.state !== 'configured') break;
+
           const offset = i * chunkSize;
           const length = Math.min(chunkSize, renderedBuffer.length - offset);
           const timestampMicros = Math.round((offset / audioSampleRate) * 1_000_000);
@@ -1525,30 +1628,38 @@ export async function stitchVideosWebCodecs({
             data: planarBuffer,
           });
 
-          // 인코더 큐가 차면 잠깐 기다린다. 무작정 밀어 넣으면 오디오 패킷이 드롭되거나
-          // 타임스탬프가 어긋나 재생 중 특정 구간의 소리가 비는 현상이 생긴다.
-          const waitStart = Date.now();
-          while (audioEncoder.encodeQueueSize > 8 && Date.now() - waitStart < 2000) {
-            await new Promise<void>((resolve) => setTimeout(resolve, 10));
+          try {
+            // 인코더 큐가 차면 잠깐 기다린다. 무작정 밀어 넣으면 오디오 패킷이 드롭되거나
+            // 타임스탬프가 어긋나 재생 중 특정 구간의 소리가 비는 현상이 생긴다.
+            const waitStart = Date.now();
+            while (audioEncoder.state === 'configured' && audioEncoder.encodeQueueSize > 8 && Date.now() - waitStart < 2000) {
+              await new Promise<void>((resolve) => setTimeout(resolve, 10));
+            }
+            if (audioEncoder.state === 'configured') {
+              audioEncoder.encode(audioData);
+            }
+          } finally {
+            audioData.close();
           }
-          audioEncoder.encode(audioData);
-          audioData.close();
         }
 
-        await audioEncoder.flush();
-        audioEncoder.close();
+        if (audioEncoder && audioEncoder.state === 'configured') {
+          await audioEncoder.flush();
+        }
+        closeAudioEncoderSafely();
       } catch (audioErr) {
+        closeAudioEncoderSafely();
+        if (signal?.aborted) throw audioErr;
         console.warn('[WebCodecs] 오디오 인코딩 처리 중 경고 (무음 지속):', audioErr);
       }
     }
 
     // -------------------------------------------------------------------------
-    // STEP E. 인코더 플러시 및 최종 MP4 Blob 생성
+    // STEP E. 최종 MP4 Blob 생성
     // -------------------------------------------------------------------------
     if (signal?.aborted) throw new Error('작업 취소');
     reportProgress(98, translateServiceUi('MP4 컨테이너 고화질 패키징 중...'), true);
-    await videoEncoder.flush();
-    videoEncoder.close();
+    await flushAndCloseVideoEncoder();
 
     muxer.finalize();
     const finalBlob = await exportTarget.finalize();
@@ -1567,6 +1678,7 @@ export async function stitchVideosWebCodecs({
       translateServiceUi('{fps}fps 초고화질 하이라이트 영상이 완성되었습니다!', { fps: targetFps })
     );
 
+    exportCompleted = true;
     return {
       blob: finalBlob,
       url: finalUrl,
@@ -1584,8 +1696,8 @@ export async function stitchVideosWebCodecs({
     };
   } finally {
     try {
-      // 취소된 내보내기는 최종 Blob을 만들지 않으므로 인코더·임시 OPFS 파일을 즉시 해제한다.
-      if (signal?.aborted) {
+      // 성공 완료 전 취소 또는 예외로 중단된 경우 인코더·임시 OPFS 파일을 즉시 해제해 코덱 슬롯 누수를 막는다.
+      if (!exportCompleted) {
         for (const cleanup of cleanupOnCancel) {
           try {
             cleanup();
@@ -1593,6 +1705,9 @@ export async function stitchVideosWebCodecs({
             // 리소스별 정리 실패는 무시하고 다음 정리로 진행
           }
         }
+      } else {
+        closeVideoEncoderSafely();
+        closeAudioEncoderSafely();
       }
       if (wakeLock) {
         void wakeLock.release().catch(() => {});

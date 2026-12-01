@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Loader2, MapPin, RotateCcw, RotateCw, Scissors, Sparkles, Trash2 } from 'lucide-react';
-import type { HighlightSegment } from '../../types/video.ts';
+import type { HighlightSegment, PortraitFitMode, VideoOrientation } from '../../types/video.ts';
 import { useI18n } from '../../i18n/index.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { formatShootDate } from './types.ts';
 
 // components/studio-v2/CutInspectorPanel.tsx
-// 타임라인 컷을 클릭했을 때 오른쪽 인스펙터에 표시되는 회전·삭제·AI 자막 패널.
+// 타임라인 컷을 클릭했을 때 오른쪽 인스펙터에 표시되는 회전·9:16 정렬·삭제·AI 자막 패널.
 
 interface CutInspectorPanelProps {
   segment: HighlightSegment | null;
   thumbnailUrl?: string;
+  orientation?: VideoOrientation;
+  portraitFitMode?: PortraitFitMode;
   onUpdateSegment: (segmentId: string, patch: Partial<HighlightSegment>) => void;
   onDelete: (segmentId: string) => void;
   onTrim: (segment: HighlightSegment) => void;
@@ -22,6 +24,8 @@ interface CutInspectorPanelProps {
 export const CutInspectorPanel = ({
   segment,
   thumbnailUrl,
+  orientation = 'landscape',
+  portraitFitMode = 'blur-fit',
   onUpdateSegment,
   onDelete,
   onTrim,
@@ -121,6 +125,66 @@ export const CutInspectorPanel = ({
           </Tooltip>
         </div>
       </div>
+
+      {orientation === 'portrait' && (() => {
+        const effectiveFitMode: PortraitFitMode = segment.fitMode ?? portraitFitMode ?? 'blur-fit';
+        const cropX = typeof segment.cropOffsetXRatio === 'number' && !Number.isNaN(segment.cropOffsetXRatio)
+          ? Math.max(0, Math.min(1, segment.cropOffsetXRatio))
+          : 0.5;
+        const choices: Array<{ value: PortraitFitMode | undefined; label: string }> = [
+          { value: undefined, label: ui('기본') },
+          { value: 'blur-fit', label: ui('흐림 맞춤') },
+          { value: 'contain', label: ui('전체 맞춤') },
+          { value: 'cover', label: ui('꽉 채우기') },
+        ];
+        return (
+          <div className="sv2-inspector-section">
+            <div className="sv2-field-label">{ui('9:16 화면 정렬')}</div>
+            <div className="sv2-display-bar-chips" style={{ flexWrap: 'wrap' }}>
+              {choices.map((choice) => {
+                const isSelected = segment.fitMode === choice.value;
+                return (
+                  <button
+                    key={choice.label}
+                    type="button"
+                    className="sv2-display-chip"
+                    data-on={isSelected}
+                    aria-pressed={isSelected}
+                    onClick={() => onUpdateSegment(segment.id, { fitMode: choice.value })}
+                  >
+                    <span>{choice.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {effectiveFitMode === 'cover' && (
+              <div style={{ marginTop: 10 }}>
+                <div
+                  className="sv2-field-label"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <span>{ui('좌우 크롭 위치')}</span>
+                  <span>{Math.round(cropX * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(cropX * 100)}
+                  onChange={(e) =>
+                    onUpdateSegment(segment.id, {
+                      cropOffsetXRatio: Number(e.target.value) / 100,
+                    })
+                  }
+                  style={{ width: '100%' }}
+                  aria-label={ui('좌우 크롭 위치')}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="sv2-inspector-section">
         <div className="sv2-field-label">{ui('빠른 편집')}</div>
