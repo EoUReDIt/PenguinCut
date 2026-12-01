@@ -37,11 +37,12 @@ _Generated: 2026-11-30 — Use this file to resume cleanly in a new chat._
 
 ---
 
-## Pending Work for the Next Chat
+## Pending Work Status (Resolved 2026-11-30)
 
-Start a fresh chat pointing to this file and tackle these one at a time (without an open-ended loop):
+Both items above have now been tracked in [`docs/ISSUES.md`](docs/ISSUES.md), specified in `docs/proposals/`, and implemented:
 
-1. **Fix back-to-back video title & caption stale/cached state**
-   - Check project title/caption state reset and cache keys across `reportist-video/src/App.tsx`, `reportist-video/src/components/studio-v2/CenterStudioView.tsx`, and AI title/caption generation services so a new video analysis always clears/regenerates fresh title & captions instead of reusing the previous video's output.
-2. **Add editable name in outro scenes**
-   - Expose an editable outro name field in `reportist-video/src/components/studio-v2/IntroOutroInspectorPanel.tsx` and wire it through Studio preview overlays (`CenterPreviewStage.tsx` / `PreviewInteractiveOverlay.tsx`), timeline/overlay state, and MP4 export rendering.
+1. **Done (`ISS-001` / Proposal `0013`)** — Fixed back-to-back video stale AI title & caption reuse (`PilotPenguin-Highlighters/src/services/projectTitleState.ts` + `src/App.tsx`).
+2. **Done (`ISS-002` / Proposal `0014`)** — Added editable Outro Name across `IntroOutroInspectorPanel.tsx`, `introOutroStorage.ts`, live preview, and MP4 export (`hyperframesIntroOutroRenderer.ts`).
+3. **Also Done (`ISS-003` / Proposal `0015`)** — Added optional same-origin `/ollama` nginx reverse proxy + 1-click UI connect in `AiBackendSettings.tsx`.
+
+See [`docs/ISSUES.md`](docs/ISSUES.md) and [`HANDOFF.md`](HANDOFF.md) for remaining open improvements (`ISS-004`, `ISS-005`).

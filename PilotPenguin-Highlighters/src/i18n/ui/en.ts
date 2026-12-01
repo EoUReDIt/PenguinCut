@@ -1151,6 +1151,13 @@ export const uiEn: Record<string, string> = {
   "남은 시간 계산 중…": "Estimating time…",
   "AI 프로젝트 제목을 만들고 있어요...": "Generating a unique AI project title...",
   "초기화 확인": "Confirm reset",
+  // Editable outro name (Proposal 0014 / ISS-002)
+  "아웃트로 표시 이름": "Outro display name",
+  "채널 또는 크리에이터 이름 (예: @mychannel)": "Channel or creator name (e.g. @mychannel)",
+  "엔딩 카드와 내보낸 MP4 아웃트로에 표시되는 이름이에요.": "Shown on outro end-cards in live preview and exported MP4 videos.",
+  // Same-origin /ollama reverse proxy (Proposal 0015 / ISS-003)
+  "/ollama 프록시 사용": "Use /ollama proxy",
+  "3. HTTPS(Coolify 등)에서는 브라우저가 http:// LAN 주소를 차단합니다. 컨테이너에 OLLAMA_UPSTREAM을 설정하고 \"/ollama 프록시 사용\"을 눌러 보세요.": "3. On HTTPS (such as Coolify), browsers block direct http:// LAN addresses. Set OLLAMA_UPSTREAM on the container and click \"Use /ollama proxy\".",
 };
 
 

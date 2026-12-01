@@ -15,6 +15,7 @@ const STORAGE_KEYS = {
   OUTRO_TEMPLATE: 'reportist_outro_template_default',
   OUTRO_DURATION: 'reportist_outro_duration_default',
   OUTRO_TEXT: 'reportist_outro_text_default',
+  OUTRO_NAME: 'penguincut_outro_name_default',
   SHOW_CREDIT: 'penguincut_show_credit_default',
   SHOW_CHAPTER_BRIDGE: 'reportist_show_chapter_bridge_default',
 } as const;
@@ -27,6 +28,7 @@ export interface StoredIntroOutroDefaults {
   outroTemplate: OutroTemplateId;
   outroDurationSec: number;
   outroText: string;
+  outroName: string;
   showChapterBridge: boolean;
 }
 
@@ -176,6 +178,23 @@ export function setStoredOutroText(text: string): void {
 }
 
 /**
+ * 아웃트로 크리에이터/채널 표시 이름 기본값 불러오기
+ */
+export function getStoredOutroName(): string {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.OUTRO_NAME);
+    if (saved !== null) return saved;
+  } catch {}
+  return '';
+}
+
+export function setStoredOutroName(name: string): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.OUTRO_NAME, name);
+  } catch {}
+}
+
+/**
  * 아웃트로 PenguinCut 크레딧 표시 여부 (무료 토글, 기본 true)
  */
 export function getStoredShowCredit(): boolean {
@@ -223,6 +242,7 @@ export function getStoredIntroOutroDefaults(): StoredIntroOutroDefaults {
     outroTemplate: getStoredOutroTemplate(),
     outroDurationSec: getStoredOutroDuration(),
     outroText: getStoredOutroText(),
+    outroName: getStoredOutroName(),
     showChapterBridge: getStoredShowChapterBridge(),
   };
 }
@@ -238,5 +258,6 @@ export function setStoredIntroOutroDefaults(settings: Partial<StoredIntroOutroDe
   if (settings.outroTemplate !== undefined) setStoredOutroTemplate(settings.outroTemplate);
   if (settings.outroDurationSec !== undefined) setStoredOutroDuration(settings.outroDurationSec);
   if (settings.outroText !== undefined) setStoredOutroText(settings.outroText);
+  if (settings.outroName !== undefined) setStoredOutroName(settings.outroName);
   if (settings.showChapterBridge !== undefined) setStoredShowChapterBridge(settings.showChapterBridge);
 }

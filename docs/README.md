@@ -6,7 +6,8 @@
 - [Coolify Self-Hosting](architecture/coolify.md) — Dockerfiles and self-hosting notes.
 - [Deployment](architecture/deployment.md) — Deployment configuration and endpoints.
 
-## Changelog & Proposals
+## Issues, Changelog & Proposals
+- [Open Issues & Improvement Tracker](ISSUES.md)
 - [Baseline Behavior](changelog/BASELINE.md)
 - [Changelog](changelog/CHANGELOG.md)
 - [Deleted Files Manifest](changelog/deleted-files.md)

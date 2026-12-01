@@ -21,6 +21,8 @@ RUN npm run build
 FROM nginx:1.29-alpine
 # Override at runtime, e.g. http://<gateway-service>:3000 on the same Coolify network.
 ENV GATEWAY_UPSTREAM=https://seedtick-ai-gateway.vercel.app
+# Optional same-origin /ollama proxy target (e.g. http://ollama:11434 or http://192.168.1.50:11434).
+ENV OLLAMA_UPSTREAM=http://127.0.0.1:11434
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

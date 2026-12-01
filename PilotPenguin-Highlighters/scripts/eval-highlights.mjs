@@ -134,6 +134,16 @@ try {
   }
   if (seedMusicFailed.length > 0) exitCode = 1;
 
+  // 제안 0013~0015: 연속 분석 제목 초기화, 아웃트로 이름, /ollama 프록시 검사
+  const { runProjectImprovementsChecks } = await server.ssrLoadModule('/src/eval/projectImprovementsEval.ts');
+  const improvements = runProjectImprovementsChecks();
+  const improvementsFailed = improvements.filter((r) => !r.ok);
+  console.log(`improvements (0013-0015): ${improvements.length - improvementsFailed.length}/${improvements.length} checks ✓`);
+  for (const r of improvementsFailed) {
+    console.log(`    ✗ ${r.name}: got ${JSON.stringify(r.got)}${r.expect !== undefined ? ` expected ${JSON.stringify(r.expect)}` : ''}`);
+  }
+  if (improvementsFailed.length > 0) exitCode = 1;
+
   if (summary.violations > 0) {
     console.error('\n불변 조건 위반이 있습니다.');
     exitCode = 1;

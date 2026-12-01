@@ -19,6 +19,16 @@ If `Baseline changed: no` but a BASELINE check fails, that's a regression.
 
 ## Unreleased
 
+### 2026-11-30: Stale title/caption reset, editable Outro Name, and `/ollama` reverse proxy
+- **Proposal:** 0013, 0014, 0015 (proposed & implemented directly without PR access; tracked in `docs/ISSUES.md` as `ISS-001`–`ISS-003`)   **PR / branch:** local workspace
+- **Service(s):** PilotPenguin-Highlighters, docker-compose
+- **What changed:**
+  - **0013 (`ISS-001`):** Added `src/services/projectTitleState.ts` and updated `src/App.tsx` to track AI-authored titles and video-set signatures, clear stale AI titles on full removal or back-to-back runs, reset stale contextual captions on reused clips across changed batches, and synthesize fresh project titles before `refineSubtitlesWithContext`.
+  - **0014 (`ISS-002`):** Added `outroName` to `VideoOverlayOptions` + `introOutroStorage.ts`, added `resolveOutroDisplayName` across all 6 outro templates in `hyperframesIntroOutroRenderer.ts` (replacing the legacy `'Reportist'` fallback with `'PilotPenguin'`), and exposed an editable **Outro display name** field in `IntroOutroInspectorPanel.tsx`.
+  - **0015 (`ISS-003`):** Added runtime-resolved `/ollama/` reverse proxy in `nginx/default.conf.template`, `OLLAMA_UPSTREAM` in `Dockerfile` and `docker-compose.yml`, `SAME_ORIGIN_OLLAMA_BASE_URL = '/ollama'` in `localAiClient.ts`, and a one-click **Use /ollama proxy** chip + HTTPS mixed-content guidance in `AiBackendSettings.tsx`.
+- **Baseline changed:** no.
+- **Verification:** `npm run typecheck` ✅, `npm run verify:highlights` ✅ (10/10 fixtures, 0 violations, `improvements (0013-0015): 10/10 checks ✓`), `npm run build` ✅.
+
 ### 2026-11-29: Cloudflare Pages + Access hosting support
 - **Proposal:** 0012 (accepted by owner in chat; config and docs only, since agents can't reach Cloudflare)   **PR / branch:** [#28](https://github.com/EoUReDIt/PenguinCut/pull/28) `claude/impl-0012-cloudflare`
 - **Service(s):** reportist-video

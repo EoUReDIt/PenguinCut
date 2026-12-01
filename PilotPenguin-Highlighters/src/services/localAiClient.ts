@@ -7,6 +7,8 @@ import { getStoredAiProviderMode } from './userApiKeyService.ts';
 
 export const LOCAL_AI_STORAGE_KEY = 'reportist_local_ai_config_v1';
 export const DEFAULT_LOCAL_AI_BASE_URL = 'http://localhost:11434';
+/** Same-origin nginx reverse proxy path (Proposal 0015 / ISS-003, avoids HTTPS mixed-content & CORS). */
+export const SAME_ORIGIN_OLLAMA_BASE_URL = '/ollama';
 
 /** 로컬 모델은 컨텍스트가 작아 보낼 프레임 수·해상도를 줄인다. */
 export type LocalImageDetail = 'low' | 'standard' | 'high';
@@ -31,8 +33,12 @@ const DEFAULT_LOCAL_AI_CONFIG: LocalAiConfig = {
   imageDetail: 'standard',
 };
 
-const normalizeBaseUrl = (url: string | undefined): string =>
-  (url ?? '').trim().replace(/\/+$/, '').replace(/\/v1$/, '') || DEFAULT_LOCAL_AI_BASE_URL;
+export const normalizeLocalBaseUrl = (url: string | undefined): string => {
+  const cleaned = (url ?? '').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+  return cleaned || DEFAULT_LOCAL_AI_BASE_URL;
+};
+
+const normalizeBaseUrl = normalizeLocalBaseUrl;
 
 export function getStoredLocalAiConfig(): LocalAiConfig {
   try {

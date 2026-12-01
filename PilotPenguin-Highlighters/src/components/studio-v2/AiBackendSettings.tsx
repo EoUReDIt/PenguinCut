@@ -17,6 +17,7 @@ import {
 } from '../../services/endpointConfig.ts';
 import {
   DEFAULT_LOCAL_AI_BASE_URL,
+  SAME_ORIGIN_OLLAMA_BASE_URL,
   getStoredLocalAiConfig,
   isLocalAiActive,
   RECOMMENDED_LOCAL_VISION_MODELS,
@@ -89,8 +90,8 @@ export const AiBackendSettings = ({ onChange }: { onChange?: () => void }) => {
     setLocalCfg(setStoredLocalAiConfig(patch));
     onChange?.();
   };
-  const runLocalTest = async () => {
-    const cfg = setStoredLocalAiConfig({ baseUrl: localUrl });
+  const runLocalTest = async (overrideUrl?: string) => {
+    const cfg = setStoredLocalAiConfig({ baseUrl: overrideUrl ?? localUrl });
     setLocalCfg(cfg);
     setLocalUrl(cfg.baseUrl);
     setLocalTest({ status: 'testing' });
@@ -150,7 +151,7 @@ export const AiBackendSettings = ({ onChange }: { onChange?: () => void }) => {
             </div>
             <div className="sv2-settings-chips">
               <input
-                type="url"
+                type="text"
                 className="sv2-input"
                 placeholder={DEFAULT_LOCAL_AI_BASE_URL}
                 value={localUrl}
@@ -162,6 +163,15 @@ export const AiBackendSettings = ({ onChange }: { onChange?: () => void }) => {
                 }}
                 aria-label={ui('Ollama 주소')}
               />
+              <button
+                type="button"
+                className="sv2-settings-chip"
+                data-active={localUrl.trim() === SAME_ORIGIN_OLLAMA_BASE_URL}
+                onClick={() => void runLocalTest(SAME_ORIGIN_OLLAMA_BASE_URL)}
+                disabled={localTest.status === 'testing'}
+              >
+                {ui('/ollama 프록시 사용')}
+              </button>
               <button
                 type="button"
                 className="sv2-settings-chip"
@@ -188,7 +198,15 @@ export const AiBackendSettings = ({ onChange }: { onChange?: () => void }) => {
                   origin,
                 })}
               </span>
-              <span>{ui('3. Safari 등 일부 브라우저는 https 페이지에서 http://localhost 접속을 막습니다. Chrome·Edge·Firefox를 써 보세요.')}</span>
+              {typeof window !== 'undefined' &&
+              window.location.protocol === 'https:' &&
+              /^http:\/\//i.test(localUrl.trim()) ? (
+                <span>
+                  {ui('3. HTTPS(Coolify 등)에서는 브라우저가 http:// LAN 주소를 차단합니다. 컨테이너에 OLLAMA_UPSTREAM을 설정하고 "/ollama 프록시 사용"을 눌러 보세요.')}
+                </span>
+              ) : (
+                <span>{ui('3. Safari 등 일부 브라우저는 https 페이지에서 http://localhost 접속을 막습니다. Chrome·Edge·Firefox를 써 보세요.')}</span>
+              )}
             </div>
           )}
           <div className="sv2-settings-row">

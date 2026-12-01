@@ -35,6 +35,8 @@ services:
     environment:
       # Runtime upstream for nginx /v1 proxy (NO trailing slash!)
       GATEWAY_UPSTREAM: ${GATEWAY_UPSTREAM:-https://seedtick-ai-gateway.vercel.app}
+      # Optional same-origin /ollama proxy target (works automatically with --profile ollama or LAN IP)
+      OLLAMA_UPSTREAM: ${OLLAMA_UPSTREAM:-http://ollama:11434}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1"]
       interval: 30s

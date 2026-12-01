@@ -61,3 +61,6 @@ You start at **Doc** and skip PR, Proposal and Close:
 | 0010 | [Cross-video highlight budget](0010-cross-video-budget.md) | video | Implemented | [#12](https://github.com/EoUReDIt/PenguinCut/pull/12) → [#25](https://github.com/EoUReDIt/PenguinCut/pull/25) |
 | 0011 | [Remove gateway secrets from client bundles](0011-remove-client-gateway-secrets.md) | video, chat, game, gateway | Implemented | [#13](https://github.com/EoUReDIt/PenguinCut/pull/13) → [#26](https://github.com/EoUReDIt/PenguinCut/pull/26) |
 | 0012 | [Private hosting on Cloudflare Pages + Access](0012-cloudflare-private-hosting.md) | video | Implemented | [#14](https://github.com/EoUReDIt/PenguinCut/pull/14) → [#28](https://github.com/EoUReDIt/PenguinCut/pull/28) |
+| 0013 | [Reset stale AI titles & captions on back-to-back analyses](0013-reset-stale-title-captions.md) | video | Implemented | none (no PR access · `ISS-001`) |
+| 0014 | [Editable Outro Name & end-card branding](0014-editable-outro-name.md) | video | Implemented | none (no PR access · `ISS-002`) |
+| 0015 | [Optional same-origin `/ollama` reverse proxy](0015-ollama-same-origin-proxy.md) | video, docker | Implemented | none (no PR access · `ISS-003`) |

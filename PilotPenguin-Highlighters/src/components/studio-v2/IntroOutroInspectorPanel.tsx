@@ -15,7 +15,11 @@ import type {
   VideoOverlayOptions,
 } from '../../types/video.ts';
 import type { PreviewRequest } from './types.ts';
-import { setStoredShowCredit } from '../../services/introOutroStorage.ts';
+import {
+  setStoredOutroName,
+  setStoredOutroText,
+  setStoredShowCredit,
+} from '../../services/introOutroStorage.ts';
 import { useI18n } from '../../i18n/index.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 
@@ -31,11 +35,12 @@ interface TemplateThumbProps {
   progress: number;
   orientation: VideoOrientation;
   outroText: string;
+  outroName: string;
 }
 
 /** 템플릿 카드의 미니 썸네일. 대표 프레임을 한 번만 그려 모션을 누르기 전에도 구분할 수 있게 한다. */
 const TemplateThumb = memo(
-  ({ kind, templateId, progress, orientation, outroText }: TemplateThumbProps) => {
+  ({ kind, templateId, progress, orientation, outroText, outroName }: TemplateThumbProps) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     // 실제 표시 크기보다 큰 캔버스에 그려 썸네일도 선명하게 보이게 한다.
     const width = orientation === 'portrait' ? 144 : 320;
@@ -64,6 +69,7 @@ const TemplateThumb = memo(
             introDurationSec: 2,
             outroDurationSec: 2.2,
             outroText,
+            outroName: outroName || undefined,
           };
           if (kind === 'intro') {
             m.renderHyperframesIntroFrame(ctx, progress, mockOptions, canvas.width, canvas.height);
@@ -75,7 +81,7 @@ const TemplateThumb = memo(
       return () => {
         alive = false;
       };
-    }, [kind, templateId, progress, orientation, outroText]);
+    }, [kind, templateId, progress, orientation, outroText, outroName]);
 
     return (
       <canvas
@@ -288,7 +294,8 @@ export const IntroOutroInspectorPanel = ({
                     templateId={t.id}
                     progress={t.previewProgress}
                     orientation={orientation}
-                    outroText={outroText}
+                    outroText={overlayOptions.outroText?.trim() || outroText}
+                    outroName={overlayOptions.outroName?.trim() || overlayOptions.channelText?.trim() || ''}
                   />
                   <span className="sv2-template-card-body">
                     <span className="sv2-template-card-title">
@@ -345,20 +352,39 @@ export const IntroOutroInspectorPanel = ({
             }}
           />
         ) : (
-          <textarea
-            className="sv2-input sv2-textarea"
-            value={overlayOptions.outroText || ''}
-            placeholder={outroText}
-            onChange={(e) => {
-              onChange({ outroText: e.target.value });
-              holdRepresentative();
-            }}
-          />
-        )}
-        {!isIntro && (
-          <div className="sv2-field-hint">
-            {ui("비워두면 '{text}'가 표시돼요.", { text: outroText })}
-          </div>
+          <>
+            <textarea
+              className="sv2-input sv2-textarea"
+              value={overlayOptions.outroText || ''}
+              placeholder={outroText}
+              onChange={(e) => {
+                onChange({ outroText: e.target.value });
+                setStoredOutroText(e.target.value);
+                holdRepresentative();
+              }}
+            />
+            <div className="sv2-field-hint">
+              {ui("비워두면 '{text}'가 표시돼요.", { text: outroText })}
+            </div>
+            <div className="sv2-field-label" style={{ marginTop: 8 }}>
+              <Type size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
+              {ui('아웃트로 표시 이름')}
+            </div>
+            <input
+              className="sv2-input"
+              value={overlayOptions.outroName ?? ''}
+              placeholder={overlayOptions.channelText?.trim() || ui('채널 또는 크리에이터 이름 (예: @mychannel)')}
+              maxLength={60}
+              onChange={(e) => {
+                onChange({ outroName: e.target.value });
+                setStoredOutroName(e.target.value);
+                holdRepresentative();
+              }}
+            />
+            <div className="sv2-field-hint">
+              {ui('엔딩 카드와 내보낸 MP4 아웃트로에 표시되는 이름이에요.')}
+            </div>
+          </>
         )}
         <div className="sv2-field-label" style={{ marginTop: 4 }}>
           {ui('길이 (초)')}

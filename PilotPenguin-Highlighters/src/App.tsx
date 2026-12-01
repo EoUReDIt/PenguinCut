@@ -38,6 +38,10 @@ import {
   generateUniqueProjectTitle,
   isGenericProjectTitle,
 } from './services/subtitleRefineService.ts';
+import {
+  computeVideoSetSignature,
+  shouldReplaceProjectTitle,
+} from './services/projectTitleState.ts';
 import { primeAudioContext } from './services/audioPrimer.ts';
 import { backgroundGuard } from './services/backgroundKeepAlive.ts';
 import { computeBridgeDurationMap } from './services/chapterBridgeModel.ts';
@@ -266,6 +270,9 @@ export function App() {
 
   // 편집 설정 상태
   const [currentOverlayOptions, setCurrentOverlayOptions] = useState<VideoOverlayOptions | null>(null);
+  // 제안 0013 (ISS-001): 연속 영상 분석 시 이전 AI 자동 제목/캡션 재사용 방지용 추적 ref
+  const lastAiGeneratedTitleRef = useRef<string>('');
+  const lastAnalyzedVideoSigRef = useRef<string>('');
   const [currentBgmPresetId, setCurrentBgmPresetId] = useState<string>('none');
   const [currentBgmVolume, setCurrentBgmVolume] = useState<number>(0.3);
   const [currentCustomAudio, setCurrentCustomAudio] = useState<File | null>(null);
@@ -293,6 +300,7 @@ export function App() {
         prev.outroTemplate === newOpts.outroTemplate &&
         prev.outroDurationSec === newOpts.outroDurationSec &&
         prev.outroText === newOpts.outroText &&
+        prev.outroName === newOpts.outroName &&
         prev.showChapterBridge === newOpts.showChapterBridge &&
         prev.chapterBridgeDateTemplate === newOpts.chapterBridgeDateTemplate &&
         prev.chapterBridgeLocationTemplate === newOpts.chapterBridgeLocationTemplate &&
@@ -575,6 +583,14 @@ export function App() {
     if (remainingSegments.length === 0) {
       setFinalResult(null);
       setCurrentStep('upload');
+      if (lastAiGeneratedTitleRef.current) {
+        const staleTitle = lastAiGeneratedTitleRef.current;
+        setCurrentOverlayOptions((prev) =>
+          prev && prev.titleText?.trim() === staleTitle.trim() ? { ...prev, titleText: '' } : prev
+        );
+      }
+      lastAiGeneratedTitleRef.current = '';
+      lastAnalyzedVideoSigRef.current = '';
       return;
     }
 
@@ -640,6 +656,14 @@ export function App() {
       finalResult.segments.every((s) => idSet.has(s.sourceVideoId))
     ) {
       setCurrentStep('upload');
+      if (lastAiGeneratedTitleRef.current) {
+        const staleTitle = lastAiGeneratedTitleRef.current;
+        setCurrentOverlayOptions((prev) =>
+          prev && prev.titleText?.trim() === staleTitle.trim() ? { ...prev, titleText: '' } : prev
+        );
+      }
+      lastAiGeneratedTitleRef.current = '';
+      lastAnalyzedVideoSigRef.current = '';
     }
 
     setFinalResult((prev) => {
@@ -1039,6 +1063,23 @@ export function App() {
 
     addLog(interpolate(dict.logs.pipelineStart, { count: totalVideos }));
 
+    const currentVideoSig = computeVideoSetSignature(updatedVideos.map((v) => v.id));
+    const videoSetChanged = Boolean(
+      lastAnalyzedVideoSigRef.current && lastAnalyzedVideoSigRef.current !== currentVideoSig
+    );
+    const previousAiTitle = lastAiGeneratedTitleRef.current;
+    const shouldRefreshTitle = shouldReplaceProjectTitle({
+      currentTitle: overlayOpts?.titleText,
+      defaultTitle: dict.player.defaultTitleText,
+      lastAiGeneratedTitle: previousAiTitle,
+      videoSetChanged,
+    });
+    // 연속 분석 시 이전 영상의 AI 자동 제목이 새 분석 UI/썸네일에 남지 않도록 먼저 비운다.
+    if (shouldRefreshTitle && overlayOpts?.titleText?.trim() && previousAiTitle && overlayOpts.titleText.trim() === previousAiTitle.trim()) {
+      overlayOpts = { ...overlayOpts, titleText: '' };
+      setCurrentOverlayOptions({ ...overlayOpts });
+    }
+
     let aiDiscoveredTitle = '';
     let bestThumbVideoId = updatedVideos[0]?.id || '';
     let bestThumbTimestamp = 0;
@@ -1213,6 +1254,13 @@ export function App() {
           currentVideo.segments.length > 0 &&
           isSameAnalysisMode
         ) {
+          // 영상 목록이 바뀐 연속 분석에서는 이전 배치를 기준으로 정제된 자막을 비워 새 맥락으로 다시 다듬는다.
+          if (videoSetChanged) {
+            currentVideo.segments = currentVideo.segments.map((s) => ({
+              ...s,
+              subtitleTitle: s.reason || '',
+            }));
+          }
           addLog(interpolate(dict.logs.reusingSegments, { name: currentVideo.name, count: currentVideo.segments.length }));
           videoLocalPct = 100;
           publish({ stage: 'reused' });
@@ -1841,22 +1889,53 @@ export function App() {
         ? sortSegmentsByRecordedTime(rawSegments, new Map(updatedVideos.map((v) => [v.id, v])))
         : rawSegments;
 
-      // 2-1. 전체 맥락 기반 자막 브이로그화 정제 (감성 브이로그 디폴트 톤 적용)
+      // 2-1. 프로젝트 고유 제목을 자막 정제보다 먼저 확정해 연속 분석 시 새 영상 제목이 자막과 썸네일에 모두 반영되게 한다.
+      const aiTitleNeedsSynthesis =
+        !aiDiscoveredTitle.trim() ||
+        isGenericProjectTitle(aiDiscoveredTitle) ||
+        Boolean(previousAiTitle && aiDiscoveredTitle.trim() === previousAiTitle.trim());
+
+      if (shouldRefreshTitle && aiTitleNeedsSynthesis) {
+        try {
+          setPostProcessProgress(91, ui('AI 프로젝트 제목을 만들고 있어요...'));
+          const storedTone = getStoredSubtitleTone();
+          const generated = await generateUniqueProjectTitle({
+            segments: allSegments,
+            locale,
+            tone: storedTone,
+            model: selectedModel,
+            signal,
+            previousTitle: previousAiTitle || undefined,
+            clippingPrompt: normalizedPrompt || undefined,
+          });
+          if (generated.title && !isGenericProjectTitle(generated.title)) {
+            aiDiscoveredTitle = generated.title;
+            addLog(`✨ AI 프로젝트 제목 생성: ${aiDiscoveredTitle}`);
+          }
+        } catch (titleErr) {
+          console.warn('[Title] Unique title generation warning:', titleErr);
+        }
+      }
+
+      // 2-2. 전체 맥락 기반 자막 브이로그화 정제 (감성 브이로그 디폴트 톤 적용)
       try {
         const storedTone = getStoredSubtitleTone();
-        setPostProcessProgress(91, ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'));
+        setPostProcessProgress(93, ui('전체 흐름에 맞춰 자막을 다듬고 있어요...'));
         addLog(`✨ 전체 맥락을 분석하여 브이로그 자막으로 다듬는 중... (${storedTone})`);
+        const freshTitleForCaptions = shouldRefreshTitle
+          ? aiDiscoveredTitle || ''
+          : overlayOpts?.titleText || aiDiscoveredTitle || '';
         const refinedMap = await refineSubtitlesWithContext({
           segments: allSegments,
           tone: storedTone,
-          videoTitle: aiDiscoveredTitle || '',
+          videoTitle: freshTitleForCaptions,
           locale,
           model: selectedModel,
           signal,
           highlightMode,
           clippingPrompt: normalizedPrompt || undefined,
           onProgress: (done, total) => {
-            const subPct = 91 + Math.round((done / Math.max(1, total)) * 5);
+            const subPct = 93 + Math.round((done / Math.max(1, total)) * 4);
             setPostProcessProgress(
               subPct,
               ui('자막을 다듬고 있어요... ({done}/{total})', { done, total })
@@ -1880,34 +1959,6 @@ export function App() {
         addLog('✨ 전체 맥락에 어울리는 자연스러운 브이로그 자막으로 다듬었습니다.');
       } catch (refineErr) {
         console.warn('[Subtitle] Contextual refine error:', refineErr);
-      }
-
-      // 2-2. 프로젝트 고유 제목이 비어 있거나 일반 플레이스홀더이면 전체 컷 맥락으로 고유 제목 생성
-      const isDefaultOrEmptyTitle =
-        !overlayOpts?.titleText ||
-        !overlayOpts.titleText.trim() ||
-        overlayOpts.titleText.trim() === dict.player.defaultTitleText.trim() ||
-        isGenericProjectTitle(overlayOpts.titleText);
-
-      if (isDefaultOrEmptyTitle && isGenericProjectTitle(aiDiscoveredTitle)) {
-        try {
-          setPostProcessProgress(97, ui('AI 프로젝트 제목을 만들고 있어요...'));
-          const storedTone = getStoredSubtitleTone();
-          const generated = await generateUniqueProjectTitle({
-            segments: allSegments,
-            locale,
-            tone: storedTone,
-            model: selectedModel,
-            signal,
-            clippingPrompt: normalizedPrompt || undefined,
-          });
-          if (generated.title && !isGenericProjectTitle(generated.title)) {
-            aiDiscoveredTitle = generated.title;
-            addLog(`✨ AI 프로젝트 제목 생성: ${aiDiscoveredTitle}`);
-          }
-        } catch (titleErr) {
-          console.warn('[Title] Unique title generation warning:', titleErr);
-        }
       }
 
       // 2-3. 음악 보조 클리핑(선택 옵션) 비트·에너지 피크 분석 + 최대 4개 대안 편집 시드 풀 생성
@@ -1962,7 +2013,9 @@ export function App() {
       }
 
       // AI가 추천/생성한 제목이 있고, 사용자가 직접 수정한 제목이 없으면 자동 적용하고 Studio 상태에도 동기화
-      if (aiDiscoveredTitle && isDefaultOrEmptyTitle) {
+      lastAnalyzedVideoSigRef.current = currentVideoSig;
+      if (aiDiscoveredTitle && shouldRefreshTitle) {
+        lastAiGeneratedTitleRef.current = aiDiscoveredTitle;
         if (!overlayOpts) {
           overlayOpts = {
             showTitle: true,
@@ -2072,7 +2125,7 @@ export function App() {
           cleanThumbnailUrl = bgCanvas.toDataURL('image/jpeg', 0.95);
 
           const finalTitle =
-            (aiDiscoveredTitle && isDefaultOrEmptyTitle)
+            (aiDiscoveredTitle && shouldRefreshTitle)
               ? aiDiscoveredTitle
               : overlayOpts?.titleText || aiDiscoveredTitle || dict.player.defaultTitleText;
 
@@ -2423,6 +2476,8 @@ export function App() {
   };
 
   const handleReset = (orientation?: VideoOrientation, platform?: PortraitPlatform) => {
+    lastAiGeneratedTitleRef.current = '';
+    lastAnalyzedVideoSigRef.current = '';
     handleStartNewProject(orientation, platform);
   };
 

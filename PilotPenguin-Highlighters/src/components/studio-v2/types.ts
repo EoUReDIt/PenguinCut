@@ -28,7 +28,9 @@ import {
   getStoredIntroDuration,
   getStoredIntroTemplate,
   getStoredOutroDuration,
+  getStoredOutroName,
   getStoredOutroTemplate,
+  getStoredOutroText,
   getStoredShowIntro,
   getStoredShowOutro,
   getStoredShowCredit,
@@ -154,6 +156,8 @@ export const DEFAULT_OVERLAY_OPTIONS: VideoOverlayOptions = {
   subtitleLocationText: '',
   showIntro: true,
   showOutro: true,
+  outroText: '',
+  outroName: '',
   introTemplate: 'kinetic-slide',
   outroTemplate: 'modern-endcard',
   introDurationSec: 2.0,
@@ -185,6 +189,8 @@ export function createDefaultOverlayOptions(defaultTitleText = ''): VideoOverlay
     showOutro: getStoredShowOutro(),
     outroTemplate: getStoredOutroTemplate(),
     outroDurationSec: getStoredOutroDuration(),
+    outroText: getStoredOutroText(),
+    outroName: getStoredOutroName(),
     showChapterBridge: false,
   };
 }

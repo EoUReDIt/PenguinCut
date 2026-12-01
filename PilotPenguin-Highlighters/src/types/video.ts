@@ -245,6 +245,7 @@ export interface VideoOverlayOptions {
   showIntro: boolean;
   showOutro: boolean;
   outroText?: string;
+  outroName?: string;
   introVideoFile?: File | null; // 사용자 직접 삽입 인트로 영상 파일
   outroVideoFile?: File | null; // 사용자 직접 삽입 아웃트로 영상 파일
   introTemplate?: IntroTemplateId; // HyperFrames 인트로 모션 템플릿 (기본: 'kinetic-slide')

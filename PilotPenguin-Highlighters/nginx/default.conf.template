@@ -28,6 +28,19 @@ server {
         proxy_set_header Host $proxy_host;
     }
 
+    # Optional same-origin Ollama proxy (Proposal 0015 / ISS-003).
+    # Uses a runtime variable + Docker DNS resolver so nginx starts cleanly even when Ollama is not running.
+    location ^~ /ollama/ {
+        resolver 127.0.0.11 1.1.1.1 valid=30s ipv6=off;
+        set $ollama_upstream "${OLLAMA_UPSTREAM}";
+        rewrite ^/ollama/(.*)$ /$1 break;
+        proxy_pass $ollama_upstream;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+        client_max_body_size 50m;
+    }
+
     # The app lives at /studio (served from studio.html).
     location = /studio {
         try_files /studio.html =404;

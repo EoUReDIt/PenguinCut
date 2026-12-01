@@ -905,8 +905,8 @@ function drawModernEndcardOutro(
   ctx.stroke();
 
   // 채널 이니셜
-  const ch = (options?.channelText || 'Reportist').trim();
-  const initial = ch.charAt(0).toUpperCase() || 'R';
+  const ch = resolveOutroDisplayName(options, 'PilotPenguin');
+  const initial = ch.charAt(0).toUpperCase() || 'P';
   ctx.fillStyle = '#ffffff';
   ctx.font = `bold ${Math.round(32 * scale)}px -apple-system, BlinkMacSystemFont, "Pretendard Variable", sans-serif`;
   ctx.textAlign = 'center';
@@ -1019,14 +1019,15 @@ function drawMinimalFadeOutro(
     ctx.restore();
   }
 
-  if (options?.channelText && state.channelAlpha > 0.01) {
+  const outroDisplayName = resolveOutroDisplayName(options);
+  if (outroDisplayName && state.channelAlpha > 0.01) {
     ctx.save();
     ctx.globalAlpha = clamp01(state.channelAlpha);
     ctx.fillStyle = '#a5b4fc';
     ctx.font = `600 ${Math.round(18 * scale)}px -apple-system, BlinkMacSystemFont, "Pretendard Variable", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(options.channelText, cx, cy + 44 * scale, w * 0.9);
+    ctx.fillText(outroDisplayName, cx, cy + 44 * scale, w * 0.9);
     ctx.restore();
   }
 }
@@ -1113,11 +1114,12 @@ function drawCurtainSplitOutro(
     ctx.shadowBlur = 18 * scale;
     ctx.fillText(outroMsg, cx, cy - 16 * scale, w * 0.88);
 
-    if (options?.channelText) {
+    const outroDisplayName = resolveOutroDisplayName(options);
+    if (outroDisplayName) {
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#94a3b8';
       ctx.font = `600 ${Math.round(19 * scale)}px -apple-system, BlinkMacSystemFont, "Pretendard Variable", sans-serif`;
-      ctx.fillText(options.channelText, cx, cy + 30 * scale, w * 0.9);
+      ctx.fillText(outroDisplayName, cx, cy + 30 * scale, w * 0.9);
     }
     ctx.restore();
   }
@@ -1185,14 +1187,15 @@ function drawSlidePanelOutro(
     ctx.fillText(outroMsg, cx, cy - 14 * scale + state.titleY * scale, w * 0.82);
     ctx.restore();
   }
-  if (options?.channelText && state.channelAlpha > 0.01) {
+  const outroDisplayName = resolveOutroDisplayName(options);
+  if (outroDisplayName && state.channelAlpha > 0.01) {
     ctx.save();
     ctx.globalAlpha = clamp01(state.channelAlpha);
     ctx.fillStyle = '#7dd3fc';
     ctx.font = `600 ${Math.round(19 * scale)}px -apple-system, BlinkMacSystemFont, "Pretendard Variable", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(options.channelText, cx, cy + 40 * scale, w * 0.9);
+    ctx.fillText(outroDisplayName, cx, cy + 40 * scale, w * 0.9);
     ctx.restore();
   }
 }
@@ -1248,14 +1251,15 @@ function drawTypewriterCreditsOutro(
   }
   ctx.restore();
 
-  if (options?.channelText && state.channelAlpha > 0.01) {
+  const outroDisplayName = resolveOutroDisplayName(options);
+  if (outroDisplayName && state.channelAlpha > 0.01) {
     ctx.save();
     ctx.globalAlpha = clamp01(state.channelAlpha);
     ctx.fillStyle = '#4ade80';
     ctx.font = monoFont(18);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`> ${options.channelText}`, cx, cy + 44 * scale, w * 0.9);
+    ctx.fillText(`> ${outroDisplayName}`, cx, cy + 44 * scale, w * 0.9);
     ctx.restore();
   }
 }
@@ -1333,16 +1337,32 @@ function drawLightBurstOutro(
     ctx.fillText(outroMsg, cx, cy - 16 * scale + state.titleY * scale, w * 0.86);
     ctx.restore();
   }
-  if (options?.channelText && state.channelAlpha > 0.01) {
+  const outroDisplayName = resolveOutroDisplayName(options);
+  if (outroDisplayName && state.channelAlpha > 0.01) {
     ctx.save();
     ctx.globalAlpha = clamp01(state.channelAlpha);
     ctx.fillStyle = '#fcd34d';
     ctx.font = `600 ${Math.round(19 * scale)}px -apple-system, BlinkMacSystemFont, "Pretendard Variable", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(options.channelText, cx, cy + 42 * scale, w * 0.9);
+    ctx.fillText(outroDisplayName, cx, cy + 42 * scale, w * 0.9);
     ctx.restore();
   }
+}
+
+/**
+ * Resolves the display name shown on outro end-card scenes (Proposal 0014 / ISS-002).
+ * Prefers explicit `outroName`, falling back to `channelText` and optional default.
+ */
+export function resolveOutroDisplayName(
+  options?: Pick<VideoOverlayOptions, 'outroName' | 'channelText'>,
+  fallback = ''
+): string {
+  const explicit = options?.outroName?.trim();
+  if (explicit) return explicit;
+  const channel = options?.channelText?.trim();
+  if (channel) return channel;
+  return fallback;
 }
 
 // ============================================================================
